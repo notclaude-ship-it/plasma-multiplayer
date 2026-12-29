@@ -11,7 +11,7 @@ public partial class Multiplayer : MonoBehaviour
 {
 	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
-	private const byte Version = 14;
+	private const byte Version = 15;
 	private const string LobbyKey = "plasma_mp";
 	private const float SendInterval = 0.05f;
 
@@ -208,7 +208,8 @@ public partial class Multiplayer : MonoBehaviour
 		if (local != null && Time.unscaledTime >= _nextSend)
 		{
 			_nextSend = Time.unscaledTime + SendInterval;
-			Send(local.position, local.container.rotation.eulerAngles.y, local.orientation.x);
+			// a docked player moves with the station, its rigidbody does not
+			Send(Controllers.worldController.isPlayerDocked ? local.container.position : local.position, local.container.rotation.eulerAngles.y, local.orientation.x);
 		}
 		foreach (ulong id in new List<ulong>(_remotes.Keys))
 		{

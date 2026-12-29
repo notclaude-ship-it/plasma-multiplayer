@@ -90,6 +90,7 @@ public partial class Multiplayer
 		if (SteamMatchmaking.GetLobbyOwner(_lobby) == SteamUser.GetSteamID())
 		{
 			ExpireUses();
+			ExpireDocks();
 			PushForGuests();
 		}
 		else FollowJoints();

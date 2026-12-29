@@ -146,6 +146,7 @@ public partial class Multiplayer
 		HookGrab();
 		SendGrab();
 		SendHeld();
+		SendDock();
 		if (_known == null) TakeBaseline();
 		else
 		{
@@ -286,6 +287,12 @@ public partial class Multiplayer
 			if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return;
 			// free cursor: an editor or menu is open, it may be targeting this device
 			if (Cursor.lockState != CursorLockMode.Locked) return;
+			// leave a docking station before its device is replaced under our feet
+			if (Controllers.worldController.isPlayerDocked && Controllers.worldController.dockedComponent.device == existing)
+			{
+				Controllers.worldController.shouldPlayerUndock = true;
+				return;
+			}
 			Controllers.worldController.ForgetTarget(existing);
 			// a replacement takes two frames: removal, then rebuild
 			Controllers.worldController.RemoveDevice(existing, immediate: false, animated: false);

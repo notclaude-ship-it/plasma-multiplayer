@@ -105,6 +105,10 @@ public partial class Multiplayer
 			{
 				ApplyPoses(data);
 			}
+			else if (data[1] == MsgDock && data.Length == DockSize && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
+			{
+				ApplyDock(sender, data);
+			}
 			else if (data[1] == MsgGrab && data.Length == GrabSize && owner == SteamUser.GetSteamID().m_SteamID && _members.Contains(sender))
 			{
 				ApplyGrab(data);
