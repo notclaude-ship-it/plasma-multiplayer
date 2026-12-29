@@ -11,6 +11,9 @@ public partial class Multiplayer
 {
 	private const int VoiceChannel = 13;
 	private const int MaxVoiceBytes = 8192;
+	// proximity voice: full volume up to the first distance, silent from the second (meters)
+	private const float VoiceNear = 5f;
+	private const float VoiceFar = 40f;
 
 	private bool _talking;
 	private float _lastSent = -1f;
@@ -29,6 +32,7 @@ public partial class Multiplayer
 		foreach (ulong id in new List<ulong>(_voices.Keys))
 		{
 			if (!_members.Contains(id)) RemoveVoice(id);
+			else if (_voices[id] != null) _voices[id].gain = VoiceGain(id);
 		}
 	}
 
@@ -95,8 +99,18 @@ public partial class Multiplayer
 			_voices[id] = voice;
 			Debug.Log("[MP] voice received, output rate " + output);
 		}
-		voice.gain = VoiceConfig.Volume.Value / 100f;
+		voice.gain = VoiceGain(id);
 		voice.Add(_pcm, (int)written, (float)rate / output);
+	}
+
+	// a player whose position is unknown (loading) stays at normal volume
+	private float VoiceGain(ulong id)
+	{
+		float volume = VoiceConfig.Volume.Value / 100f;
+		RigidbodyCharacter local = LocalCharacter();
+		if (!Proximity || local == null || !_remotes.TryGetValue(id, out Remote remote)) return volume;
+		float distance = Vector3.Distance(local.position, remote.target);
+		return volume * Mathf.InverseLerp(VoiceFar, VoiceNear, distance);
 	}
 
 	private void DrawVoice(float height)
@@ -106,7 +120,7 @@ public partial class Multiplayer
 		if (_talking && Time.unscaledTime - _lastSent < 0.3f) { GUI.Label(new Rect(12f, y, 400f, 22f), "[mic] " + SteamFriends.GetPersonaName()); y += 20f; }
 		foreach (KeyValuePair<ulong, VoiceOutput> pair in _voices)
 		{
-			if (pair.Value == null || Time.unscaledTime - pair.Value.lastHeard > 0.3f) continue;
+			if (pair.Value == null || Time.unscaledTime - pair.Value.lastHeard > 0.3f || Proximity && pair.Value.gain <= 0f) continue;
 			GUI.Label(new Rect(12f, y, 400f, 22f), "[speaking] " + SteamFriends.GetFriendPersonaName(new CSteamID(pair.Key)));
 			y += 20f;
 		}

@@ -13,6 +13,6 @@ BepInEx 5 (x64) and the original `Assembly-CSharp.dll`, then copy `PlasmaMultipl
 
 ## In game
 
-Pause menu > MULTIPLAYER: server list, lobby creation (player limit, password, public / hidden / friends only) and join by code. Enter opens the chat. Hold V to talk (voice settings are in the game Settings window).
+Pause menu > MULTIPLAYER: server list, lobby creation (player limit, password, public / hidden / friends only) and join by code, proximity voice on or off (the host can change it at any time). Enter opens the chat. Hold V to talk (voice settings are in the game Settings window).
 F9 host, F10 invite, F11 leave, hold the key below Escape for the player list.
 The guest must be in a world before joining. Launch option: `-mphost`.

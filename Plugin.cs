@@ -14,6 +14,7 @@ public class Plugin : BaseUnityPlugin
 	{
 		Harmony.CreateAndPatchAll(typeof(Patches));
 		Harmony.CreateAndPatchAll(typeof(VoiceSettings));
+		Harmony.CreateAndPatchAll(typeof(Visor.DebugPanel));
 	}
 }
 

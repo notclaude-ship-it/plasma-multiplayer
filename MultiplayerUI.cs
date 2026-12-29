@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace Community;
 
-// Server browser window, pause menu button and text chat
+// Pause menu button, opening of the multiplayer window and text chat
 public partial class Multiplayer
 {
 	private const int ChatChannel = 12;
@@ -23,7 +23,6 @@ public partial class Multiplayer
 	private readonly Options _form = new Options();
 	private string _codeInput = "";
 	private string _joinPassword = "";
-	private Vector2 _scroll;
 	private string _chatInput = "";
 	private readonly List<string> _chat = new List<string>();
 	private float _chatUntil;
@@ -69,21 +68,31 @@ public partial class Multiplayer
 
 	private void OpenWindow(Visor.PauseMenu menu)
 	{
-		if (_window) return;
+		Visor.Visor visor = Controllers.visorUIController.visor;
+		if (_window || !visor.CanOpenGenericPopup()) return;
 		CloseChat();
 		_window = true;
 		_menu = menu;
 		if (menu != null) AccessTools.Method(typeof(Visor.PauseMenu), "Obscure").Invoke(menu, null);
 		_lockBefore = Cursor.lockState;
 		_cursorBefore = Cursor.visible;
-		BlockGameInput();
+		// only the keyboard: the window's buttons need the mouse
+		BlockGameInput(true);
 		RefreshList();
+		visor.OpenGenericPopup(MultiplayerPopup.Template(), payload => WindowClosed(), null, false);
 	}
 
 	private void CloseWindow()
 	{
-		if (!_window) return;
+		if (!_window || _popup == null || !_popup.canClose) return;
+		_popup.canClose = false;
+		_popup.Close();
+	}
+
+	private void WindowClosed()
+	{
 		_window = false;
+		_popup = null;
 		if (_menu != null && _menu.gameObject.activeInHierarchy) AccessTools.Method(typeof(Visor.PauseMenu), "Unobscure").Invoke(_menu, null);
 		_menu = null;
 		Cursor.lockState = _lockBefore;
@@ -97,12 +106,12 @@ public partial class Multiplayer
 	}
 
 	// stop the game from reacting to the keys typed in our fields
-	private void BlockGameInput()
+	private void BlockGameInput(bool keyboardOnly = false)
 	{
 		if (_blocked.Count > 0 || !ReInput.isReady) return;
 		foreach (ControllerMap map in ReInput.players.GetPlayer(0).controllers.maps.GetAllMaps())
 		{
-			if (!map.enabled) continue;
+			if (!map.enabled || keyboardOnly && map.controllerType != ControllerType.Keyboard) continue;
 			_blocked.Add(map);
 		}
 		foreach (ControllerMap map in _blocked) map.enabled = false;
@@ -110,10 +119,14 @@ public partial class Multiplayer
 
 	private void UpdateUI()
 	{
+		// the game destroyed the window on its own (scene change)
+		if (_window && _popup == null) WindowClosed();
 		if (_window)
 		{
 			Cursor.lockState = CursorLockMode.None;
 			Cursor.visible = true;
+			if (Input.GetKeyDown(KeyCode.Escape)) CloseWindow();
+			RefreshWindow();
 		}
 		// give the input back only once the closing key is released
 		if (!_window && !_typing && _blocked.Count > 0 && !Input.GetKey(KeyCode.Escape) && !Input.GetKey(KeyCode.Return))
@@ -178,14 +191,8 @@ public partial class Multiplayer
 		bool rich = GUI.skin.label.richText;
 		GUI.skin.label.richText = false;
 		float width = Screen.width / scale, height = Screen.height / scale;
-		if (_window && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape)
-		{
-			CloseWindow();
-			Event.current.Use();
-		}
 		DrawChat(height);
 		DrawVoice(height);
-		if (_window) GUILayout.Window(0x504d, new Rect(width / 2f - 320f, height / 2f - 300f, 640f, 600f), DrawWindow, "MULTIPLAYER");
 		GUI.skin.label.richText = rich;
 		GUI.matrix = before;
 	}
@@ -222,77 +229,5 @@ public partial class Multiplayer
 			GUI.FocusControl("mpchat");
 			if (e.type == EventType.Repaint) _focusChat = false;
 		}
-	}
-
-	private void DrawWindow(int id)
-	{
-		if (_lobby.IsValid()) DrawLobby();
-		else DrawBrowser();
-		GUILayout.FlexibleSpace();
-		GUILayout.Label(_status + " " + _worldStatus);
-		if (GUILayout.Button("Close")) CloseWindow();
-	}
-
-	private void DrawLobby()
-	{
-		GUILayout.Label(SteamMatchmaking.GetLobbyData(_lobby, "name"));
-		string code = SteamMatchmaking.GetLobbyData(_lobby, "code");
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Code: " + code + "    Players: " + SteamMatchmaking.GetNumLobbyMembers(_lobby) + "/" + SteamMatchmaking.GetLobbyMemberLimit(_lobby));
-		if (GUILayout.Button("Copy code", GUILayout.Width(100f))) GUIUtility.systemCopyBuffer = code;
-		if (GUILayout.Button("Invite friends", GUILayout.Width(120f))) SteamFriends.ActivateGameOverlayInviteDialog(_lobby);
-		GUILayout.EndHorizontal();
-		GUILayout.Label(SteamFriends.GetPersonaName() + " (you)");
-		foreach (ulong member in _members) GUILayout.Label(SteamFriends.GetFriendPersonaName(new CSteamID(member)));
-		if (GUILayout.Button("Leave lobby")) Leave();
-	}
-
-	private void DrawBrowser()
-	{
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Servers");
-		if (GUILayout.Button("Refresh", GUILayout.Width(100f))) RefreshList();
-		GUILayout.EndHorizontal();
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Password (if locked)", GUILayout.Width(150f));
-		_joinPassword = GUILayout.PasswordField(_joinPassword, '*', 32);
-		GUILayout.EndHorizontal();
-		_scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(180f));
-		foreach (CSteamID lobby in _found.ToArray())
-		{
-			if (SteamMatchmaking.GetLobbyData(lobby, LobbyKey) != Version.ToString()) continue;
-			bool locked = SteamMatchmaking.GetLobbyData(lobby, "salt").Length > 0;
-			GUILayout.BeginHorizontal();
-			GUILayout.Label((locked ? "[locked] " : "") + SteamMatchmaking.GetLobbyData(lobby, "name"));
-			GUILayout.Label(SteamMatchmaking.GetNumLobbyMembers(lobby) + "/" + SteamMatchmaking.GetLobbyMemberLimit(lobby), GUILayout.Width(50f));
-			if (GUILayout.Button("Join", GUILayout.Width(80f)))
-			{
-				_password = _joinPassword;
-				Join(lobby);
-			}
-			GUILayout.EndHorizontal();
-		}
-		GUILayout.EndScrollView();
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Join with a code", GUILayout.Width(150f));
-		_codeInput = GUILayout.TextField(_codeInput, 6);
-		if (GUILayout.Button("Join", GUILayout.Width(80f))) JoinByCode(_codeInput, _joinPassword);
-		GUILayout.EndHorizontal();
-		GUILayout.Space(12f);
-		GUILayout.Label("Create a lobby");
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Name", GUILayout.Width(150f));
-		_form.name = GUILayout.TextField(_form.name, 40);
-		GUILayout.EndHorizontal();
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Password (optional)", GUILayout.Width(150f));
-		_form.password = GUILayout.PasswordField(_form.password, '*', 32);
-		GUILayout.EndHorizontal();
-		GUILayout.BeginHorizontal();
-		GUILayout.Label("Max players: " + _form.maxPlayers, GUILayout.Width(150f));
-		_form.maxPlayers = Mathf.RoundToInt(GUILayout.HorizontalSlider(_form.maxPlayers, 2f, 8f));
-		GUILayout.EndHorizontal();
-		_form.visibility = (Visibility)GUILayout.Toolbar((int)_form.visibility, new[] { "Public", "Hidden (code or friends)", "Friends only" });
-		if (GUILayout.Button("Create")) Create(new Options { name = _form.name, password = _form.password, maxPlayers = _form.maxPlayers, visibility = _form.visibility });
 	}
 }

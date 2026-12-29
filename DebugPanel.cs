@@ -8,6 +8,21 @@ namespace Visor;
 
 public static class DebugPanel
 {
+	// taller DEBUG box: raise the height the opening animation goes to
+	[HarmonyLib.HarmonyPostfix, HarmonyLib.HarmonyPatch(typeof(DialogBox), "Setup")]
+	private static void MakeTaller(DialogBox __instance, string theTitle)
+	{
+		if (theTitle != "DEBUG") return;
+		Transform mask = __instance.transform.GetChild(0);
+		Transform background = mask.GetChild(0);
+		foreach (var step in __instance.openSequence.sequenceds)
+		{
+			Component target = step.target as Component;
+			if (target == null || target.transform != mask && target.transform != background) continue;
+			if (step.toVector2Val.y > 0f) step.toVector2Val = new Vector2(step.toVector2Val.x, step.toVector2Val.y + 400f);
+		}
+	}
+
 	public static void Attach(PauseMenu menu)
 	{
 		// one of the small buttons at the bottom, next to Settings

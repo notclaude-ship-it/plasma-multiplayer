@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
@@ -28,7 +29,7 @@ internal static class VoiceSettings
 	{
 		Transform audio = __instance.masterVolumeSlider.transform.parent;
 		if (audio.parent.Find(SectionName) != null) return;
-		// right column, level with the Misc section
+		// right column, below the height of Misc: its FPS Feel box overflows into this column
 		RectTransform section = new GameObject(SectionName, typeof(RectTransform)).GetComponent<RectTransform>();
 		section.gameObject.layer = audio.gameObject.layer;
 		section.SetParent(audio.parent, false);
@@ -37,7 +38,7 @@ internal static class VoiceSettings
 		section.anchorMax = from.anchorMax;
 		section.pivot = from.pivot;
 		section.sizeDelta = from.sizeDelta;
-		section.anchoredPosition = new Vector2(from.anchoredPosition.x, -1163f);
+		section.anchoredPosition = new Vector2(from.anchoredPosition.x, -1360f);
 
 		Transform title = audio.Find("Title");
 		if (title != null)
@@ -67,6 +68,7 @@ internal static class VoiceSettings
 		{
 			if (button.name == "Close Button") close = button;
 		}
+		MicrophoneNote(__instance, section);
 		if (close == null) return;
 		Button key = UnityEngine.Object.Instantiate(close, section);
 		key.name = "TalkKeyButton";
@@ -79,6 +81,62 @@ internal static class VoiceSettings
 		capture.label = key.GetComponentInChildren<TMP_Text>(true);
 		capture.Show();
 		key.onClick.AddListener(capture.Begin);
+		MakeScrollable(__instance, (RectTransform)audio.parent, close.transform);
+	}
+
+	// Steam records the voice, so the microphone is chosen in Steam
+	private static void MicrophoneNote(Visor.SettingsPopup popup, Transform section)
+	{
+		Transform source = popup.invertY.transform.Find("Label");
+		if (source == null) return;
+		TMP_Text note = UnityEngine.Object.Instantiate(source.gameObject, section).GetComponent<TMP_Text>();
+		note.text = "Microphone: choose it in Steam\n(Friends list > Settings > Voice)";
+		note.enableAutoSizing = true;
+		note.fontSizeMin = 18f;
+		note.fontSizeMax = 30f;
+		note.alignment = TextAlignmentOptions.TopLeft;
+		RectTransform r = note.rectTransform;
+		r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
+		r.anchoredPosition = new Vector2(0f, -575f);
+		r.sizeDelta = new Vector2(600f, 110f);
+	}
+
+	// moves every section into a scrolling area, the Close button stays in place
+	private static void MakeScrollable(Visor.SettingsPopup popup, RectTransform root, Transform close)
+	{
+		List<Transform> sections = new List<Transform>();
+		foreach (Transform child in root)
+		{
+			if (child != close) sections.Add(child);
+		}
+
+		ScrollRect scroll = UnityEngine.Object.Instantiate(popup.qualityScrollRect, root);
+		scroll.name = "SettingsScroll";
+		RectTransform area = (RectTransform)scroll.transform;
+		area.anchorMin = Vector2.zero;
+		area.anchorMax = Vector2.one;
+		area.pivot = new Vector2(0.5f, 0.5f);
+		// bottom: room for the Close button, right: room for the scrollbar
+		area.offsetMin = new Vector2(-3f, 130f);
+		area.offsetMax = new Vector2(43f, 3f);
+
+		RectTransform content = scroll.content;
+		foreach (Transform child in content) UnityEngine.Object.Destroy(child.gameObject);
+		foreach (ContentSizeFitter fitter in content.GetComponents<ContentSizeFitter>()) UnityEngine.Object.DestroyImmediate(fitter);
+		foreach (LayoutGroup layout in content.GetComponents<LayoutGroup>()) UnityEngine.Object.DestroyImmediate(layout);
+		content.pivot = new Vector2(0f, 1f);
+		content.anchorMin = new Vector2(0f, 1f);
+		content.anchorMax = new Vector2(1f, 1f);
+		content.sizeDelta = new Vector2(-40f, 2100f);
+		content.anchoredPosition = Vector2.zero;
+		foreach (Transform child in sections) child.SetParent(content, false);
+
+		if (scroll.viewport.GetComponent<RectMask2D>() == null) scroll.viewport.gameObject.AddComponent<RectMask2D>();
+		scroll.horizontal = false;
+		scroll.vertical = true;
+		scroll.scrollSensitivity = 60f;
+		Canvas.ForceUpdateCanvases();
+		scroll.verticalNormalizedPosition = 1f;
 	}
 
 	private static TMP_Text SetText(Transform parent, string child, string content)

@@ -19,6 +19,7 @@ public partial class Multiplayer
 		public string password = "";
 		public int maxPlayers = 4;
 		public Visibility visibility = Visibility.FriendsOnly;
+		public bool proximity;
 	}
 
 	private Options _pending = new Options();
@@ -53,6 +54,7 @@ public partial class Multiplayer
 		if (name.Length == 0) name = SteamFriends.GetPersonaName() + "'s world";
 		SteamMatchmaking.SetLobbyData(_lobby, "name", name);
 		SteamMatchmaking.SetLobbyData(_lobby, "hidden", _pending.visibility == Visibility.Hidden ? "1" : "0");
+		SetProximity(_pending.proximity);
 		const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 		char[] code = new char[6];
 		byte[] random = Guid.NewGuid().ToByteArray();
@@ -65,6 +67,10 @@ public partial class Multiplayer
 			SteamMatchmaking.SetLobbyMemberData(_lobby, "proof", Proof(_lobby, SteamUser.GetSteamID().m_SteamID));
 		}
 	}
+
+	// lobby data: only the owner can write it, every member receives the changes
+	private bool Proximity => SteamMatchmaking.GetLobbyData(_lobby, "prox") == "1";
+	private void SetProximity(bool on) => SteamMatchmaking.SetLobbyData(_lobby, "prox", on ? "1" : "0");
 
 	// each member proves it knows the password; the proof is tied to its Steam ID so it cannot be copied
 	private string Proof(CSteamID lobby, ulong id)
