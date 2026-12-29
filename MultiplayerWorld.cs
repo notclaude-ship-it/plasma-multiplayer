@@ -93,6 +93,10 @@ public partial class Multiplayer
 				}
 				_paintChanges.Enqueue(data);
 			}
+			else if (data[1] == MsgJoints && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
+			{
+				ApplyJoints(data);
+			}
 			else if (data[1] == MsgPose && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
 			{
 				ApplyPoses(data);

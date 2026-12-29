@@ -29,7 +29,9 @@ public partial class Multiplayer
 
 	private void FixedUpdate()
 	{
-		if (_targets.Count == 0 || LocalCharacter() == null) return;
+		if (LocalCharacter() == null) return;
+		SimulateRemotePhysics();
+		if (_targets.Count == 0) return;
 		float blend = 1f - Mathf.Exp(-15f * Time.fixedDeltaTime);
 		foreach (int guid in new List<int>(_targets.Keys))
 		{

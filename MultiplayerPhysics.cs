@@ -35,6 +35,7 @@ public partial class Multiplayer
 			}
 		}
 		if (packet.count > 0) SendUnreliable(packet.data.ToArray());
+		SendJoints();
 	}
 
 	private class MemoryStreamPoses
