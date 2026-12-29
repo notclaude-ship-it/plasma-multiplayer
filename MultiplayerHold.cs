@@ -9,8 +9,9 @@ namespace Community;
 // joint back while the sync pushes it forward. The last position sent by the host becomes the command.
 public partial class Multiplayer
 {
-	// kept after the host stops sending (joint at rest), unlike _jointTargets
+	// kept after the host stops sending (joint at rest), unlike _jointTracks
 	private readonly Dictionary<int, Dictionary<int, float[]>> _held = new Dictionary<int, Dictionary<int, float[]>>();
+	private readonly Dictionary<(int, int), float[]> _heldSpeeds = new Dictionary<(int, int), float[]>();
 	private readonly List<int> _dofStarts = new List<int>();
 
 	private void HoldJoints(Device device)
@@ -38,7 +39,8 @@ public partial class Multiplayer
 				// free spinning motors are driven by speed: leave them alone
 				if (drive.stiffness <= 0f) continue;
 				drive.target = body.jointType == ArticulationJointType.PrismaticJoint ? part.Value[at] : part.Value[at] * Mathf.Rad2Deg;
-				drive.targetVelocity = 0f;
+				float speed = _heldSpeeds.TryGetValue((device.guid, part.Key), out float[] speeds) && at < speeds.Length ? speeds[at] : 0f;
+				drive.targetVelocity = body.jointType == ArticulationJointType.PrismaticJoint ? speed : speed * Mathf.Rad2Deg;
 				body.xDrive = drive;
 			}
 		}

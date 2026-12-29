@@ -63,7 +63,7 @@ public partial class Multiplayer
 			}
 			foreach (ComponentHandler component in device.allComponents)
 			{
-				string part = "c" + Round(component.scale, 100f);
+				string part = wireframe ? "c" + Round(component.scale, 100f) : "c";
 				// physics and sound settings, edited in wireframe
 				if (wireframe) part += (int)component.massCategory + "," + component.massMultiplier + "," + component.bounciness + "," + component.dynamicFriction + "," + component.staticFriction + "," + component.audioVolume + ";";
 				if (wireframe) part += Round(inverse * (component.livePosition - root.livePosition), 50f) + Round((inverse * component.liveRotation).eulerAngles, 1f);
@@ -222,11 +222,27 @@ public partial class Multiplayer
 				continue;
 			}
 			_unstable.Remove(pair.Key);
+			_known.TryGetValue(pair.Key, out string before);
 			_known[pair.Key] = pair.Value;
 			if (_adopt.Remove(pair.Key)) continue;
+			LogDifference(pair.Key, before, pair.Value);
 			StartCoroutine(SendDevice(pair.Key));
 			return;
 		}
+	}
+
+	// why a device is about to be sent again (each send rebuilds it on the other side)
+	private static void LogDifference(int guid, string before, string after)
+	{
+		if (before == null)
+		{
+			Debug.Log("[MP] device " + guid + " is new");
+			return;
+		}
+		List<string> removed = new List<string>(before.Split(';', '|'));
+		List<string> added = new List<string>();
+		foreach (string part in after.Split(';', '|')) if (!removed.Remove(part)) added.Add(part);
+		Debug.Log("[MP] device " + guid + " changed: -[" + string.Join(" ", removed) + "] +[" + string.Join(" ", added) + "]");
 	}
 
 	private void Broadcast(byte[] data)

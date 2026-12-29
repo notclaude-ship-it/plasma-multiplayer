@@ -1,6 +1,6 @@
 # Plasma Multiplayer
 
-BepInEx 5 plugin adding multiplayer (Steam lobby, protocol 16) to the game Plasma.
+BepInEx 5 plugin adding multiplayer (Steam lobby, protocol 17) to the game Plasma.
 Also includes the DEBUG button and the loading screen background fix.
 
 ## Build

@@ -31,6 +31,7 @@ public partial class Multiplayer
 	{
 		if (LocalCharacter() == null) return;
 		SimulateRemotePhysics();
+		FollowPoses();
 		if (_targets.Count == 0) return;
 		float blend = 1f - Mathf.Exp(-15f * Time.fixedDeltaTime);
 		foreach (int guid in new List<int>(_targets.Keys))

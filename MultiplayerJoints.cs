@@ -10,17 +10,10 @@ namespace Community;
 public partial class Multiplayer
 {
 	private const byte MsgJoints = 9;
-	private const int JointsHeader = 38; // version, type, device, articulation, root position and rotation
+	private const int JointsHeader = 42; // version, type, device, articulation, root position and rotation, host time
 
-	private struct JointTarget
-	{
-		public Vector3 position;
-		public Quaternion rotation;
-		public float[] joints;
-		public float time;
-	}
-
-	private readonly Dictionary<(int, int), JointTarget> _jointTargets = new Dictionary<(int, int), JointTarget>();
+	// values: root position (3), root rotation (4), then the joints
+	private readonly Dictionary<(int, int), Track> _jointTracks = new Dictionary<(int, int), Track>();
 	private readonly Dictionary<ulong, (Vector3 position, float time, Vector3 velocity)> _pushers = new Dictionary<ulong, (Vector3, float, Vector3)>();
 	private readonly List<float> _joints = new List<float>();
 	private readonly Collider[] _touched = new Collider[64];
@@ -60,7 +53,7 @@ public partial class Multiplayer
 				data[0] = Version;
 				data[1] = MsgJoints;
 				Buffer.BlockCopy(new int[] { device.guid, i }, 0, data, 2, 8);
-				Buffer.BlockCopy(new float[] { p.x, p.y, p.z, r.x, r.y, r.z, r.w }, 0, data, 10, 28);
+				Buffer.BlockCopy(new float[] { p.x, p.y, p.z, r.x, r.y, r.z, r.w, Time.unscaledTime }, 0, data, 10, 32);
 				Buffer.BlockCopy(_joints.ToArray(), 0, data, JointsHeader, _joints.Count * 4);
 				SendUnreliable(data);
 			}
@@ -69,19 +62,19 @@ public partial class Multiplayer
 
 	private void ApplyJoints(byte[] data)
 	{
-		if (LocalCharacter() == null || _expectedWorld == null || _changes.Count > 0) return;
+		if (LocalCharacter() == null || _expectedWorld == null) return;
 		if (Controllers.worldController.worldMetaData.filename != _expectedWorld) return;
 		if (data.Length < JointsHeader || (data.Length - JointsHeader) % 4 != 0) return;
 		int[] id = new int[2];
-		float[] v = new float[7];
-		float[] joints = new float[(data.Length - JointsHeader) / 4];
+		float[] v = new float[7 + (data.Length - JointsHeader) / 4];
 		Buffer.BlockCopy(data, 2, id, 0, 8);
 		Buffer.BlockCopy(data, 10, v, 0, 28);
-		Buffer.BlockCopy(data, JointsHeader, joints, 0, joints.Length * 4);
-		if (Array.Exists(v, Invalid) || Array.Exists(joints, Invalid)) return;
-		_jointTargets[(id[0], id[1])] = new JointTarget { position = new Vector3(v[0], v[1], v[2]), rotation = new Quaternion(v[3], v[4], v[5], v[6]), joints = joints, time = Time.unscaledTime };
-		if (!_held.TryGetValue(id[0], out var parts)) _held[id[0]] = parts = new Dictionary<int, float[]>();
-		parts[id[1]] = joints;
+		Buffer.BlockCopy(data, JointsHeader, v, 28, data.Length - JointsHeader);
+		float time = BitConverter.ToSingle(data, 38);
+		if (Invalid(time) || Array.Exists(v, Invalid)) return;
+		SyncClock(time);
+		if (!_jointTracks.TryGetValue((id[0], id[1]), out Track track)) _jointTracks[(id[0], id[1])] = track = new Track();
+		track.Add(time, v);
 	}
 
 	private static bool Invalid(float f) => float.IsNaN(f) || float.IsInfinity(f);
@@ -101,35 +94,48 @@ public partial class Multiplayer
 
 	private void FollowJoints()
 	{
-		if (_jointTargets.Count == 0) return;
-		float blend = 1f - Mathf.Exp(-15f * Time.fixedDeltaTime);
-		foreach ((int, int) key in new List<(int, int)>(_jointTargets.Keys))
+		if (_jointTracks.Count == 0) return;
+		float now = PlayTime;
+		foreach ((int, int) key in new List<(int, int)>(_jointTracks.Keys))
 		{
-			JointTarget target = _jointTargets[key];
+			Track track = _jointTracks[key];
 			Device device = FindDevice(key.Item1);
-			if (Time.unscaledTime - target.time > 0.5f || device == null || device.isLoading || !device.isSolid || HeldLocally(key.Item1))
+			if (device == null || device.isLoading || !device.isSolid || HeldLocally(key.Item1))
 			{
-				_jointTargets.Remove(key);
+				_jointTracks.Remove(key);
 				continue;
 			}
+			track.Get(now, out float[] a, out float[] b, out float t, out float span);
+			float[] joints = new float[b.Length - 7];
+			float[] speeds = new float[joints.Length];
+			for (int i = 0; i < joints.Length; i++)
+			{
+				joints[i] = Mathf.Lerp(a[7 + i], b[7 + i], t);
+				if (span > 0f) speeds[i] = (b[7 + i] - a[7 + i]) / span;
+			}
+			// the drives get the same position and speed (see HoldJoints)
+			if (!_held.TryGetValue(key.Item1, out var parts)) _held[key.Item1] = parts = new Dictionary<int, float[]>();
+			parts[key.Item2] = joints;
+			_heldSpeeds[key] = speeds;
+			// the host stopped sending: the last position stays in _held
+			if (now - track.LastTime > 0.5f) _jointTracks.Remove(key);
 			List<ArticulationBody> roots = Roots(device);
 			if (key.Item2 < 0 || key.Item2 >= roots.Count) continue;
 			ArticulationBody body = roots[key.Item2];
-			// the main root follows the device pose (see FixedUpdate)
-			if (key.Item2 > 0 && !body.immovable) body.TeleportRoot(Vector3.Lerp(body.transform.position, target.position, blend), Quaternion.Slerp(body.transform.rotation, target.rotation, blend));
+			// the main root follows the device pose (see FollowPoses)
+			if (key.Item2 > 0 && !body.immovable) body.TeleportRoot(Vector3.Lerp(new Vector3(a[0], a[1], a[2]), new Vector3(b[0], b[1], b[2]), t), Quaternion.Slerp(new Quaternion(a[3], a[4], a[5], a[6]), new Quaternion(b[3], b[4], b[5], b[6]), t));
 			_joints.Clear();
 			body.GetJointPositions(_joints);
-			if (_joints.Count == 0 || _joints.Count != target.joints.Length) continue;
+			if (_joints.Count == 0 || _joints.Count != joints.Length) continue;
 			bool moved = false;
-			for (int i = 0; i < _joints.Count; i++)
-			{
-				float gap = Mathf.Abs(target.joints[i] - _joints[i]);
-				if (gap < 0.005f) continue;
-				moved = true;
-				_joints[i] = gap > 1f ? target.joints[i] : Mathf.Lerp(_joints[i], target.joints[i], blend);
-			}
+			for (int i = 0; i < joints.Length; i++) moved |= speeds[i] != 0f || Mathf.Abs(joints[i] - _joints[i]) > 0.005f;
 			if (!moved) continue;
+			_joints.Clear();
+			_joints.AddRange(joints);
 			body.SetJointPositions(_joints);
+			_joints.Clear();
+			_joints.AddRange(speeds);
+			body.SetJointVelocities(_joints);
 			body.WakeUp();
 		}
 	}

@@ -18,7 +18,7 @@ public partial class Multiplayer
 	private void SendPoses()
 	{
 		if (_members.Count == 0 || Time.unscaledTime < _nextPose) return;
-		_nextPose = Time.unscaledTime + 0.1f;
+		_nextPose = Time.unscaledTime + 0.05f;
 		MemoryStreamPoses packet = new MemoryStreamPoses();
 		foreach (Device device in Controllers.worldController.devices)
 		{
@@ -41,6 +41,7 @@ public partial class Multiplayer
 	private class MemoryStreamPoses
 	{
 		public readonly List<byte> data = new List<byte> { Version, MsgPose };
+		public MemoryStreamPoses() => data.AddRange(BitConverter.GetBytes(Time.unscaledTime));
 		public int count;
 	}
 
@@ -58,10 +59,14 @@ public partial class Multiplayer
 
 	private void ApplyPoses(byte[] data)
 	{
-		if (LocalCharacter() == null || _expectedWorld == null || _changes.Count > 0) return;
+		if (LocalCharacter() == null || _expectedWorld == null) return;
 		if (Controllers.worldController.worldMetaData.filename != _expectedWorld) return;
 		float[] v = new float[7];
-		for (int at = 2; at + PoseSize <= data.Length; at += PoseSize)
+		if (data.Length < 6) return;
+		float time = BitConverter.ToSingle(data, 2);
+		if (Invalid(time)) return;
+		SyncClock(time);
+		for (int at = 6; at + PoseSize <= data.Length; at += PoseSize)
 		{
 			int guid = BitConverter.ToInt32(data, at);
 			Device.State state = (Device.State)data[at + 4];
@@ -72,9 +77,8 @@ public partial class Multiplayer
 			// state and wireframe go through MsgDevice
 			if (device.state != state) continue;
 			if (!device.isSolid || HeldLocally(guid)) continue;
-			Vector3 position = new Vector3(v[0], v[1], v[2]);
-			Quaternion rotation = new Quaternion(v[3], v[4], v[5], v[6]);
-			SetTarget(guid, position, rotation);
+			if (!_poseTracks.TryGetValue(guid, out Track track)) _poseTracks[guid] = track = new Track();
+			track.Add(time, (float[])v.Clone());
 		}
 	}
 }
