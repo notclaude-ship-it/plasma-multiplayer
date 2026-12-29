@@ -11,7 +11,7 @@ public partial class Multiplayer : MonoBehaviour
 {
 	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
-	private const byte Version = 15;
+	private const byte Version = 16;
 	private const string LobbyKey = "plasma_mp";
 	private const float SendInterval = 0.05f;
 
@@ -78,6 +78,7 @@ public partial class Multiplayer : MonoBehaviour
 		if (_lobby.IsValid()) SteamMatchmaking.LeaveLobby(_lobby);
 		_lobby = CSteamID.Nil;
 		foreach (ulong id in new List<ulong>(_remotes.Keys)) Remove(id);
+		DropGuestMounts();
 		_members.Clear();
 		_status = "";
 		_proof = "";

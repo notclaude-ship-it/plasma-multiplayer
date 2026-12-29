@@ -15,6 +15,7 @@ public class Plugin : BaseUnityPlugin
 		Harmony.CreateAndPatchAll(typeof(Patches));
 		Harmony.CreateAndPatchAll(typeof(Multiplayer.InteractPatches));
 		Harmony.CreateAndPatchAll(typeof(Multiplayer.DockPatches));
+		Harmony.CreateAndPatchAll(typeof(Multiplayer.MountPatches));
 		Harmony.CreateAndPatchAll(typeof(VoiceSettings));
 		Harmony.CreateAndPatchAll(typeof(Visor.DebugPanel));
 	}

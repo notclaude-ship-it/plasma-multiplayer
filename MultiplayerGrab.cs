@@ -35,7 +35,7 @@ public partial class Multiplayer
 	// true while the guest is controlling this device: host positions are ignored
 	private bool HeldLocally(int guid)
 	{
-		return guid == _grabbed || (guid == _released && Time.unscaledTime < _ignoreUntil);
+		return WornLocally(guid) || guid == _grabbed || (guid == _released && Time.unscaledTime < _ignoreUntil);
 	}
 
 	private void SendGrab()

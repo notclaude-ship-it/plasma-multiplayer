@@ -147,6 +147,7 @@ public partial class Multiplayer
 		SendGrab();
 		SendHeld();
 		SendDock();
+		SendMount();
 		if (_known == null) TakeBaseline();
 		else
 		{
@@ -210,7 +211,7 @@ public partial class Multiplayer
 		}
 		foreach (KeyValuePair<int, string> pair in now)
 		{
-			if (_known.TryGetValue(pair.Key, out string old) && old == pair.Value) continue;
+			if (pair.Key == _wornGuid || WornByGuest(pair.Key) || (_known.TryGetValue(pair.Key, out string old) && old == pair.Value)) continue;
 			Device current = FindDevice(pair.Key);
 			if (current == null || current.isLoading) continue;
 			// wait for two identical passes before sending
@@ -287,6 +288,12 @@ public partial class Multiplayer
 			if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return;
 			// free cursor: an editor or menu is open, it may be targeting this device
 			if (Cursor.lockState != CursorLockMode.Locked) return;
+			// same for a device we are wearing
+			if (Controllers.worldController.isDeviceMounted && Controllers.worldController.mountedComponent.device == existing)
+			{
+				Controllers.worldController.shouldUnmountDevice = true;
+				return;
+			}
 			// leave a docking station before its device is replaced under our feet
 			if (Controllers.worldController.isPlayerDocked && Controllers.worldController.dockedComponent.device == existing)
 			{

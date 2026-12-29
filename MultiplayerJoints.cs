@@ -91,6 +91,7 @@ public partial class Multiplayer
 		{
 			ExpireUses();
 			ExpireDocks();
+			UpdateMounts();
 			PushForGuests();
 		}
 		else FollowJoints();
