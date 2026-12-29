@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Community;
 
-[BepInPlugin("community.plasma.multiplayer", "Plasma Multiplayer", "0.11.0")]
+[BepInPlugin("community.plasma.multiplayer", "Plasma Multiplayer", "0.11.1")]
 public class Plugin : BaseUnityPlugin
 {
 	private void Awake()
