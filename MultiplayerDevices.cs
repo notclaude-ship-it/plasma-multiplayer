@@ -35,6 +35,7 @@ public partial class Multiplayer
 		_adopt.Clear();
 		_wantSolid.Clear();
 		_targets.Clear();
+		_held.Clear();
 		_uses.Clear();
 		_using = null;
 		_focused = null;
@@ -271,6 +272,8 @@ public partial class Multiplayer
 		Debug.Log("[MP] device sent " + guid);
 	}
 
+	private float _loadWaitSince;
+
 	// changes received during the transfer wait until the host's world is loaded
 	private void ApplyChanges()
 	{
@@ -284,6 +287,14 @@ public partial class Multiplayer
 		else _adopt.Remove(guid);
 		if (existing != null)
 		{
+			// removing a device that is still being built breaks its loading coroutine: wait for it,
+			// but not forever in case the loading failed and left it flagged
+			if (existing.isLoading)
+			{
+				if (_loadWaitSince == 0f) _loadWaitSince = Time.unscaledTime;
+				if (Time.unscaledTime - _loadWaitSince < 10f) return;
+			}
+			_loadWaitSince = 0f;
 			// not while the player is manipulating something
 			if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return;
 			// free cursor: an editor or menu is open, it may be targeting this device

@@ -80,6 +80,8 @@ public partial class Multiplayer
 		Buffer.BlockCopy(data, JointsHeader, joints, 0, joints.Length * 4);
 		if (Array.Exists(v, Invalid) || Array.Exists(joints, Invalid)) return;
 		_jointTargets[(id[0], id[1])] = new JointTarget { position = new Vector3(v[0], v[1], v[2]), rotation = new Quaternion(v[3], v[4], v[5], v[6]), joints = joints, time = Time.unscaledTime };
+		if (!_held.TryGetValue(id[0], out var parts)) _held[id[0]] = parts = new Dictionary<int, float[]>();
+		parts[id[1]] = joints;
 	}
 
 	private static bool Invalid(float f) => float.IsNaN(f) || float.IsInfinity(f);

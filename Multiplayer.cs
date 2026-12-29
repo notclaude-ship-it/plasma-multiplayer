@@ -79,6 +79,7 @@ public partial class Multiplayer : MonoBehaviour
 		_lobby = CSteamID.Nil;
 		foreach (ulong id in new List<ulong>(_remotes.Keys)) Remove(id);
 		DropGuestMounts();
+		_held.Clear();
 		_members.Clear();
 		_status = "";
 		_proof = "";

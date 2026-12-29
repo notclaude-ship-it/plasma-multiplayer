@@ -81,12 +81,27 @@ public partial class Multiplayer
 			if (_loadingScreen.isDone || Time.unscaledTime - _closingSince > 10f) DestroyLoading();
 			return;
 		}
+		// the game only loads a world while playing: leave the pause menu once the download is done
+		if (!_wantWorld) ResumeFromPauseMenu();
 		if (_closingSince != 0f) DestroyLoading();
 		if (_loading == null && !CreateLoading()) return;
 		float progress = !_wantWorld ? 1f : _incoming == null ? 0f : (float)_received / _incoming.Length;
 		_loadingFill.anchorMax = new Vector2(progress, 1f);
 		string step = !_wantWorld ? "LOADING WORLD" : _incoming == null ? "WAITING FOR HOST" : "DOWNLOADING WORLD";
 		_loadingText.text = step + "  " + Mathf.FloorToInt(progress * 100f) + "%";
+	}
+
+	private float _nextResume;
+
+	private void ResumeFromPauseMenu()
+	{
+		if (Time.unscaledTime < _nextResume || Controllers.visorUIController == null) return;
+		Visor.Visor visor = Controllers.visorUIController.visor;
+		Visor.PauseMenu menu = visor == null ? null : HarmonyLib.Traverse.Create(visor).Field("pauseMenu").GetValue<Visor.PauseMenu>();
+		if (menu == null || !menu.gameObject.activeInHierarchy) return;
+		_nextResume = Time.unscaledTime + 0.5f;
+		CloseWindow();
+		menu.Resume();
 	}
 
 	private void DestroyLoading()
