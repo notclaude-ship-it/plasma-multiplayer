@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Community;
 
-// Liste des joueurs, affichee tant que la touche ² est maintenue
+// Player list, shown while the ² key is held
 public partial class Multiplayer
 {
 	[DllImport("user32.dll")]
@@ -18,7 +18,7 @@ public partial class Multiplayer
 	private int _listCount;
 	private readonly Dictionary<ulong, RectTransform> _listItems = new Dictionary<ulong, RectTransform>();
 
-	// touche physique sous Echap (code 0x29), quelle que soit la disposition du clavier
+	// physical key below Escape (scan code 0x29), whatever the keyboard layout
 	private static bool ListKeyHeld()
 	{
 		return Application.isFocused && (GetAsyncKeyState((int)MapVirtualKey(0x29, 1)) & 0x8000) != 0;

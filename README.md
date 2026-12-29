@@ -1,17 +1,17 @@
 # Plasma Multiplayer
 
-Plugin BepInEx 5 ajoutant le multijoueur (salon Steam, protocole 10) au jeu Plasma.
-Contient aussi le bouton DEBUG et le correctif du fond de l'écran de chargement.
+BepInEx 5 plugin adding multiplayer (Steam lobby, protocol 10) to the game Plasma.
+Also includes the DEBUG button and the loading screen background fix.
 
-## Compiler
+## Build
 
-    dotnet build -c Release -p:Original=<Plasma_Data/Managed d'origine> -p:Core=<BepInEx/core>
+    dotnet build -c Release -p:Original=<original Plasma_Data/Managed> -p:Core=<BepInEx/core>
 
-## Installer
+## Install
 
-BepInEx 5 (x64), `Assembly-CSharp.dll` d'origine, puis copier `PlasmaMultiplayer.dll` dans `BepInEx/plugins`.
+BepInEx 5 (x64) and the original `Assembly-CSharp.dll`, then copy `PlasmaMultiplayer.dll` into `BepInEx/plugins`.
 
-## En jeu
+## In game
 
-F9 héberger, F10 inviter, F11 quitter, maintenir ² pour la liste des joueurs.
-L'invité doit être dans un monde avant de rejoindre. Option de lancement : `-mphost`.
+F9 host, F10 invite, F11 leave, hold the key below Escape for the player list.
+The guest must be in a world before joining. Launch option: `-mphost`.

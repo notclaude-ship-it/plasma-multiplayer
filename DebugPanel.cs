@@ -29,7 +29,7 @@ public static class DebugPanel
 		foreach (Button other in menu.GetComponentsInChildren<Button>(true))
 		{
 			RectTransform r = (RectTransform)other.transform;
-			Debug.Log("[DebugPanel] " + other.name + " parent=" + r.parent.name + " pos=" + r.anchoredPosition + " taille=" + r.rect.size);
+			Debug.Log("[DebugPanel] " + other.name + " parent=" + r.parent.name + " pos=" + r.anchoredPosition + " size=" + r.rect.size);
 			if (other != copy && r.parent == parent && r.localPosition.y < origin.localPosition.y - 1f)
 			{
 				r.anchoredPosition += new Vector2(0f, -step);
@@ -64,7 +64,7 @@ public static class DebugPanel
 		AddScroll();
 	}
 
-	// Remplace le message fixe par la liste defilante du menu Settings
+	// Replace the fixed message with the scrolling list from the Settings menu
 	private static void AddScroll()
 	{
 		Visor visor = Controllers.visorUIController.visor;

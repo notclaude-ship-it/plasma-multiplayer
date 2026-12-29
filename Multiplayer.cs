@@ -6,10 +6,10 @@ using UnityEngine;
 
 namespace Community;
 
-// Etape 1 : salon Steam (amis) + positions des joueurs via le relais Steam
+// Step 1: Steam lobby (friends) + player positions through the Steam relay
 public partial class Multiplayer : MonoBehaviour
 {
-	private const int Channel = 10; // 0 a 3 sont utilises par le jeu
+	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
 	private const byte Version = 10;
 	private const string LobbyKey = "plasma_mp";
@@ -47,7 +47,7 @@ public partial class Multiplayer : MonoBehaviour
 
 	private void Start()
 	{
-		// invitation acceptee alors que le jeu etait ferme
+		// invite accepted while the game was closed
 		string[] args = Environment.GetCommandLineArgs();
 		for (int i = 0; i < args.Length - 1; i++)
 		{
@@ -61,14 +61,14 @@ public partial class Multiplayer : MonoBehaviour
 	private void Host()
 	{
 		if (_lobby.IsValid()) return;
-		_status = "Creation du salon...";
+		_status = "Creating lobby...";
 		_created.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 4));
 	}
 
 	private void Join(CSteamID lobby)
 	{
 		Leave();
-		_status = "Connexion au salon...";
+		_status = "Joining lobby...";
 		_entered.Set(SteamMatchmaking.JoinLobby(lobby));
 	}
 
@@ -86,12 +86,12 @@ public partial class Multiplayer : MonoBehaviour
 	{
 		if (failed || result.m_eResult != EResult.k_EResultOK)
 		{
-			_status = "Echec de creation : " + result.m_eResult;
+			_status = "Creation failed: " + result.m_eResult;
 			return;
 		}
 		_lobby = new CSteamID(result.m_ulSteamIDLobby);
 		SteamMatchmaking.SetLobbyData(_lobby, LobbyKey, Version.ToString());
-		Debug.Log("[MP] salon cree " + _lobby.m_SteamID);
+		Debug.Log("[MP] lobby created " + _lobby.m_SteamID);
 	}
 
 	private void OnEntered(LobbyEnter_t result, bool failed)
@@ -99,20 +99,20 @@ public partial class Multiplayer : MonoBehaviour
 		CSteamID lobby = new CSteamID(result.m_ulSteamIDLobby);
 		if (failed || result.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
 		{
-			_status = "Impossible de rejoindre le salon";
+			_status = "Could not join the lobby";
 			return;
 		}
 		if (SteamMatchmaking.GetLobbyData(lobby, LobbyKey) != Version.ToString())
 		{
 			SteamMatchmaking.LeaveLobby(lobby);
-			_status = "Version du mod incompatible";
+			_status = "Incompatible mod version";
 			return;
 		}
 		_lobby = lobby;
 		_wantWorld = SteamMatchmaking.GetLobbyOwner(lobby) != SteamUser.GetSteamID();
 		_nextRequest = 0f;
 		_loadingSince = Time.unscaledTime;
-		Debug.Log("[MP] salon rejoint " + _lobby.m_SteamID);
+		Debug.Log("[MP] lobby joined " + _lobby.m_SteamID);
 	}
 
 	private void OnSessionRequest(SteamNetworkingMessagesSessionRequest_t request)
@@ -144,7 +144,7 @@ public partial class Multiplayer : MonoBehaviour
 		return world.character;
 	}
 
-	// option de lancement -mphost : heberger des qu'un monde est charge
+	// -mphost launch option: host as soon as a world is loaded
 	private bool _autoHost = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-mphost") >= 0;
 	private float _worldSeen;
 
@@ -253,7 +253,7 @@ public partial class Multiplayer : MonoBehaviour
 		remote.lastSeen = Time.unscaledTime;
 	}
 
-	// copie du modele du joueur (Container/Character), meme decalage que le joueur local
+	// copy of the player model (Container/Character), same offset as the local player
 	private static GameObject CreateBody(Vector3 position)
 	{
 		GameObject body = new GameObject("RemotePlayer");
@@ -262,7 +262,7 @@ public partial class Multiplayer : MonoBehaviour
 		Transform source = container.Find("Character");
 		if (source == null)
 		{
-			Debug.LogWarning("[MP] modele du joueur introuvable");
+			Debug.LogWarning("[MP] player model not found");
 			return body;
 		}
 		GameObject model = Instantiate(source.gameObject, body.transform);
@@ -277,7 +277,7 @@ public partial class Multiplayer : MonoBehaviour
 			renderer.enabled = true;
 			renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 		}
-		Debug.Log("[MP] modele distant cree, decalage " + source.localPosition + " echelle " + source.localScale);
+		Debug.Log("[MP] remote model created, offset " + source.localPosition + " scale " + source.localScale);
 		return body;
 	}
 
@@ -301,8 +301,8 @@ public partial class Multiplayer : MonoBehaviour
 			else if (e.keyCode == KeyCode.F11) Leave();
 		}
 		string text = _lobby.IsValid()
-			? "MP : " + (_members.Count + 1) + " joueur(s) | F10 inviter | F11 quitter " + _worldStatus
-			: "MP : F9 heberger " + _status;
+			? "MP: " + (_members.Count + 1) + " player(s) | F10 invite | F11 leave " + _worldStatus
+			: "MP: F9 host " + _status;
 		GUI.Label(new Rect(10, Screen.height - 25, 500, 20), text);
 	}
 

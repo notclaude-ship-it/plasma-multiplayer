@@ -4,10 +4,10 @@ using UnityEngine.UI;
 
 namespace Community;
 
-// Changement de monde chez l'hote, et ecran de chargement chez l'invite
+// World change on the host, and loading screen for the guest
 public partial class Multiplayer
 {
-	public static int worldLoads; // incremente par WorldController.RunLoadWorld
+	public static int worldLoads; // incremented by WorldController.RunLoadWorld
 
 	private const byte MsgNewWorld = 7;
 
@@ -15,7 +15,7 @@ public partial class Multiplayer
 	private bool _announce;
 	private float _announceAt;
 
-	// vrai tant que l'hote n'a pas fini de charger et d'annoncer son nouveau monde
+	// true until the host has finished loading and announced its new world
 	private bool WorldChanging => _announce || _seenLoad != worldLoads;
 
 	private void WatchWorld()
@@ -29,7 +29,7 @@ public partial class Multiplayer
 			_announceAt = 0f;
 		}
 		if (!_announce) return;
-		// monde charge et appareils construits, puis 2 s de calme
+		// world loaded and devices built, then 2 s of quiet
 		bool ready = LocalCharacter() != null;
 		if (ready)
 		{
@@ -41,7 +41,7 @@ public partial class Multiplayer
 		{
 			_announce = false;
 			Broadcast(new byte[] { Version, MsgNewWorld });
-			Debug.Log("[MP] nouveau monde annonce");
+			Debug.Log("[MP] new world announced");
 		}
 	}
 
@@ -54,25 +54,25 @@ public partial class Multiplayer
 		_wantWorld = true;
 		_nextRequest = 0f;
 		_loadingSince = Time.unscaledTime;
-		Debug.Log("[MP] l'hote a change de monde");
+		Debug.Log("[MP] the host changed world");
 	}
 
 	private GameObject _loading;
-	private LoadingScreen _loadingScreen; // le prefab du jeu
+	private LoadingScreen _loadingScreen; // the game's prefab
 	private RectTransform _loadingFill;
 	private TextMeshProUGUI _loadingText;
-	private float _loadingSince; // dernier progres
+	private float _loadingSince; // last progress
 	private float _closingSince;
 
 	private void UpdateLoading()
 	{
 		bool loaded = _expectedWorld != null && LocalCharacter() != null && Controllers.worldController.worldMetaData.filename == _expectedWorld;
 		bool busy = _lobby.IsValid() && !IsHost() && (_wantWorld || (_expectedWorld != null && !loaded));
-		// sans nouvelles depuis 60 s, on rend la main au joueur
+		// no news for 60 s: give control back to the player
 		if (!busy || Time.unscaledTime - _loadingSince > 60f)
 		{
 			if (_loading == null) return;
-			// animation de fin du jeu (LED verte puis fondu)
+			// the game's closing animation (green LED, then fade)
 			if (_closingSince == 0f)
 			{
 				_closingSince = Time.unscaledTime;
@@ -106,7 +106,7 @@ public partial class Multiplayer
 		Canvas canvas = _loading.GetComponent<Canvas>();
 		canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 		canvas.sortingOrder = 32000;
-		// meme mise a l echelle que le canvas de chargement du jeu
+		// same scaling as the game's loading canvas
 		CanvasScaler scaler = _loading.GetComponent<CanvasScaler>();
 		CanvasScaler model = visor.loadingScreenCanvas.GetComponent<CanvasScaler>();
 		if (model != null)
@@ -121,7 +121,7 @@ public partial class Multiplayer
 		_loadingScreen = Instantiate(visor.loadingScreenPrefab, _loading.transform, false).GetComponent<LoadingScreen>();
 		_loadingScreen.Setup(shouldFadeIn: true);
 
-		// enfants de l ecran : ils suivent son fondu
+		// children of the screen: they follow its fade
 		Transform screen = _loadingScreen.transform;
 		RectTransform bar = Panel(screen, new Color(1f, 1f, 1f, 0.12f), new Vector2(0.3f, 0.12f), new Vector2(0.7f, 0.132f));
 		_loadingFill = Panel(bar, new Color(0.92f, 0.94f, 0.96f, 1f), Vector2.zero, new Vector2(0f, 1f));

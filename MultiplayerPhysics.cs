@@ -6,11 +6,11 @@ using UnityEngine;
 
 namespace Community;
 
-// Etape 4 : l'hote envoie la position et l'etat (solide ou fil de fer) de ses appareils
+// Step 4: the host sends the position and state (solid or wireframe) of its devices
 public partial class Multiplayer
 {
 	private const byte MsgPose = 5;
-	private const int PoseSize = 33; // guid, etat, position, rotation
+	private const int PoseSize = 33; // guid, state, position, rotation
 	private const int PosesPerPacket = 32;
 
 	private float _nextPose;
@@ -68,7 +68,7 @@ public partial class Multiplayer
 			if (Array.Exists(v, f => float.IsNaN(f) || float.IsInfinity(f))) continue;
 			Device device = FindDevice(guid);
 			if (device == null || device.isLoading || device.rootComponent == null) continue;
-			// l'etat et le fil de fer passent par MsgDevice
+			// state and wireframe go through MsgDevice
 			if (device.state != state) continue;
 			if (!device.isSolid || HeldLocally(guid)) continue;
 			Vector3 position = new Vector3(v[0], v[1], v[2]);

@@ -9,12 +9,12 @@ using UnityEngine;
 
 namespace Community;
 
-// Etape 3 : l'hote envoie les appareils crees, supprimes ou dont les composants changent
+// Step 3: the host sends devices that are created, removed or whose components change
 public partial class Multiplayer
 {
 	private const byte MsgDevice = 3;
 	private const byte MsgRemove = 4;
-	private const int DeviceHeader = 35; // le dernier octet : l'etat
+	private const int DeviceHeader = 35; // the last byte: the state
 
 	private Dictionary<int, string> _known;
 	private readonly Dictionary<int, string> _unstable = new Dictionary<int, string>();
@@ -22,7 +22,7 @@ public partial class Multiplayer
 	private string _expectedWorld;
 	private bool _deviceBusy;
 	private float _nextScan;
-	private readonly HashSet<int> _adopt = new HashSet<int>(); // recus, a ne pas renvoyer
+	private readonly HashSet<int> _adopt = new HashSet<int>(); // received, not to be sent back
 	private string _settling;
 	private readonly HashSet<int> _wantSolid = new HashSet<int>();
 	private float _settledAt;
@@ -40,7 +40,7 @@ public partial class Multiplayer
 		_deviceBusy = false;
 	}
 
-	// etat, composants et tailles ; en fil de fer aussi les positions (en solide c'est la physique qui les change)
+	// state, components and sizes; in wireframe also positions (when solid, physics changes them)
 	private static string Signature(Device device)
 	{
 		List<string> parts = new List<string>();
@@ -51,7 +51,7 @@ public partial class Multiplayer
 			bool wireframe = !device.isSolid;
 			Quaternion inverse = Quaternion.Inverse(root.liveRotation);
 			if (wireframe) parts.Add("r" + Round(root.livePosition, 20f) + Round(root.liveRotation.eulerAngles, 1f));
-			// reglages, code et cablages : compares en fil de fer seulement, le programme peut les changer en solide
+			// settings, code and wiring: compared in wireframe only, the program can change them when solid
 			if (wireframe)
 			{
 				foreach (Agent agent in device.agents) parts.Add("s" + agent.agentId.guid + ":" + StorageHash(agent));
@@ -88,7 +88,7 @@ public partial class Multiplayer
 		return Mathf.RoundToInt(v.x * steps) + "," + Mathf.RoundToInt(v.y * steps) + "," + Mathf.RoundToInt(v.z * steps) + ";";
 	}
 
-	// un appareil recu est reconstruit en fil de fer : on le solidifie s'il l'etait chez l'emetteur
+	// a received device is rebuilt in wireframe: make it solid if it was on the sender's side
 	private void RestoreSolid()
 	{
 		foreach (int guid in new List<int>(_wantSolid))
@@ -123,7 +123,7 @@ public partial class Multiplayer
 	{
 		if (LocalCharacter() == null)
 		{
-			// chargement d'un monde : l'ancienne reference ne vaut plus
+			// a world is loading: the old reference is no longer valid
 			if (Controllers.worldController != null && Controllers.worldController.isLoadingWorld) _known = null;
 			return;
 		}
@@ -150,7 +150,7 @@ public partial class Multiplayer
 		return SteamMatchmaking.GetLobbyOwner(_lobby).m_SteamID == SteamUser.GetSteamID().m_SteamID;
 	}
 
-	// on attend que le monde recu ne bouge plus pendant 5 s avant de surveiller les changements locaux
+	// wait until the received world has stopped changing for 5 s before watching local changes
 	private void TakeBaseline()
 	{
 		if (Time.unscaledTime < _nextScan) return;
@@ -177,7 +177,7 @@ public partial class Multiplayer
 		{
 			_known = now;
 			Controllers.worldController.ReserveDeviceIds((int)(SteamUser.GetSteamID().m_SteamID % 50));
-			Debug.Log("[MP] synchro locale active");
+			Debug.Log("[MP] local sync active");
 		}
 	}
 
@@ -202,7 +202,7 @@ public partial class Multiplayer
 			if (_known.TryGetValue(pair.Key, out string old) && old == pair.Value) continue;
 			Device current = FindDevice(pair.Key);
 			if (current == null || current.isLoading) continue;
-			// on attend deux passages identiques avant d'envoyer
+			// wait for two identical passes before sending
 			if (!_unstable.TryGetValue(pair.Key, out string seen) || seen != pair.Value)
 			{
 				_unstable[pair.Key] = pair.Value;
@@ -243,7 +243,7 @@ public partial class Multiplayer
 		byte[] bytes = packed.ToArray();
 		if (bytes.Length > ChunkSize)
 		{
-			Debug.LogWarning("[MP] appareil trop gros pour etre envoye : " + bytes.Length);
+			Debug.LogWarning("[MP] device too large to send: " + bytes.Length);
 			yield break;
 		}
 		Vector3 p = device.rootComponent.livePosition;
@@ -256,10 +256,10 @@ public partial class Multiplayer
 		Buffer.BlockCopy(new float[] { p.x, p.y, p.z, r.x, r.y, r.z, r.w }, 0, data, 6, 28);
 		Buffer.BlockCopy(bytes, 0, data, DeviceHeader, bytes.Length);
 		Publish(data);
-		Debug.Log("[MP] appareil envoye " + guid);
+		Debug.Log("[MP] device sent " + guid);
 	}
 
-	// les changements recus pendant le transfert attendent que le monde de l'hote soit charge
+	// changes received during the transfer wait until the host's world is loaded
 	private void ApplyChanges()
 	{
 		if (_changes.Count == 0) return;
@@ -272,12 +272,12 @@ public partial class Multiplayer
 		else _adopt.Remove(guid);
 		if (existing != null)
 		{
-			// pas pendant que le joueur manipule quelque chose
+			// not while the player is manipulating something
 			if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return;
-			// curseur libre : un editeur ou un menu est ouvert, il peut viser cet appareil
+			// free cursor: an editor or menu is open, it may be targeting this device
 			if (Cursor.lockState != CursorLockMode.Locked) return;
 			Controllers.worldController.ForgetTarget(existing);
-			// un remplacement se fait en deux images : suppression puis reconstruction
+			// a replacement takes two frames: removal, then rebuild
 			Controllers.worldController.RemoveDevice(existing, immediate: false, animated: false);
 			if (data[1] == MsgRemove) _changes.Dequeue();
 			return;
@@ -294,7 +294,7 @@ public partial class Multiplayer
 			Controllers.worldController.BuildDeviceFromUndoStack(serialized, new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]));
 			if (data[34] == (byte)Device.State.Solid) _wantSolid.Add(guid);
 			else _wantSolid.Remove(guid);
-			Debug.Log("[MP] appareil recu " + guid);
+			Debug.Log("[MP] device received " + guid);
 		}
 		catch (Exception e)
 		{

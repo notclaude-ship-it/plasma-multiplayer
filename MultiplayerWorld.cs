@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Community;
 
-// Etape 2 : l'hote envoie son monde a ceux qui le rejoignent
+// Step 2: the host sends its world to those who join
 public partial class Multiplayer
 {
 	private const int WorldChannel = 11;
@@ -52,7 +52,7 @@ public partial class Multiplayer
 			_received = 0;
 			_changes.Clear();
 			_expectedWorld = null;
-			_worldStatus = "Demande du monde...";
+			_worldStatus = "Requesting world...";
 			SendReliable(owner, new byte[] { Version, MsgRequest });
 		}
 		int count = SteamNetworkingMessages.ReceiveMessagesOnChannel(WorldChannel, _inbox, _inbox.Length);
@@ -78,7 +78,7 @@ public partial class Multiplayer
 			}
 			else if ((data[1] == MsgDevice || data[1] == MsgRemove) && data.Length >= DeviceHeader && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
 			{
-				// l hote relaie aux autres invites
+				// the host relays to the other guests
 				if (owner == SteamUser.GetSteamID().m_SteamID)
 				{
 					foreach (ulong id in _members) if (id != sender) SendReliable(id, data);
@@ -121,7 +121,7 @@ public partial class Multiplayer
 		while (!storage.worldSerialized && Time.unscaledTime < deadline) yield return null;
 		if (!storage.worldSerialized || load != worldLoads)
 		{
-			Debug.LogWarning("[MP] serialisation du monde trop longue");
+			Debug.LogWarning("[MP] world serialization took too long");
 			_sending.Remove(id);
 			yield break;
 		}
@@ -136,7 +136,7 @@ public partial class Multiplayer
 			writer.Write(body);
 		}
 		byte[] all = packed.ToArray();
-		Debug.Log("[MP] envoi du monde : " + all.Length + " octets");
+		Debug.Log("[MP] sending world: " + all.Length + " bytes");
 		int offset = 0;
 		deadline = Time.unscaledTime + 30f;
 		while (offset < all.Length && _members.Contains(id) && load == worldLoads && Time.unscaledTime < deadline)
@@ -173,11 +173,11 @@ public partial class Multiplayer
 		_received += size;
 		_nextRequest = Time.unscaledTime + 30f;
 		_loadingSince = Time.unscaledTime;
-		_worldStatus = "Reception du monde " + (100L * _received / total) + " %";
+		_worldStatus = "Receiving world " + (100L * _received / total) + "%";
 		if (_received == total) LoadReceivedWorld();
 	}
 
-	// ecrit dans le cache temporaire : les sauvegardes du joueur ne sont pas touchees
+	// written to the temporary cache: the player's saves are not touched
 	private void LoadReceivedWorld()
 	{
 		_wantWorld = false;
@@ -203,13 +203,13 @@ public partial class Multiplayer
 			_loadingSince = Time.unscaledTime;
 			Community.Patches.receivedWorldToLoad = name;
 			Controllers.worldController.deviceWantsToCreateWorld = true;
-			Debug.Log("[MP] monde recu, chargement demande " + name);
-			_worldStatus = "Monde recu";
+			Debug.Log("[MP] world received, load requested " + name);
+			_worldStatus = "World received";
 		}
 		catch (Exception e)
 		{
 			Debug.LogException(e);
-			_worldStatus = "Monde illisible";
+			_worldStatus = "Unreadable world";
 		}
 		_incoming = null;
 	}
@@ -217,9 +217,9 @@ public partial class Multiplayer
 	private static byte[] ReadBlock(BinaryReader reader)
 	{
 		int length = reader.ReadInt32();
-		if (length <= 0 || length > MaxWorldSize * 4) throw new InvalidDataException("taille invalide");
+		if (length <= 0 || length > MaxWorldSize * 4) throw new InvalidDataException("invalid size");
 		byte[] data = reader.ReadBytes(length);
-		if (data.Length != length) throw new InvalidDataException("monde tronque");
+		if (data.Length != length) throw new InvalidDataException("truncated world");
 		return data;
 	}
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Community;
 
-// les objets recus glissent vers une position anticipee au lieu de se teleporter
+// received objects glide toward a predicted position instead of teleporting
 public partial class Multiplayer
 {
 	private struct Target
@@ -43,12 +43,12 @@ public partial class Multiplayer
 			}
 			ArticulationBody body = device.rootComponent.baseSubComponent.articulationBody;
 			if (body == null) continue;
-			// prediction : on prolonge le mouvement, sans depasser 150 ms
+			// prediction: extend the movement, up to 150 ms
 			Vector3 goal = target.position + target.velocity * Mathf.Min(age, 0.15f);
 			Vector3 position = device.rootComponent.livePosition;
 			Quaternion rotation = device.rootComponent.liveRotation;
 			float distance = Vector3.Distance(position, goal);
-			// deja en place et immobile : on laisse la physique tranquille
+			// already in place and still: leave physics alone
 			if (distance < 0.02f && target.velocity.sqrMagnitude < 0.0025f && Quaternion.Angle(rotation, target.rotation) < 1f) continue;
 			float k = distance > 3f ? 1f : blend;
 			body.TeleportRoot(Vector3.Lerp(position, goal, k), Quaternion.Slerp(rotation, target.rotation, k));

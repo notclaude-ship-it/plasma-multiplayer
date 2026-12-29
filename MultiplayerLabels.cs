@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace Community;
 
-// Nom des joueurs distants : un element de la liste des composants d'un controller,
-// avec la photo de profil Steam a la place de l'icone
+// Remote player names: an item from a controller's component list,
+// with the Steam profile picture in place of the icon
 public partial class Multiplayer
 {
 	private Visor.Hud _hud;
@@ -43,7 +43,7 @@ public partial class Multiplayer
 	{
 		if (!FindUI(out Canvas root, out Visor.ProcessorUI ui)) return null;
 		RectTransform rect = CreateItem(id, root.transform, root, ui, out Vector2 size);
-		Debug.Log("[MP] label cree, taille " + size + " canvas " + root.name + " " + root.renderMode);
+		Debug.Log("[MP] label created, size " + size + " canvas " + root.name + " " + root.renderMode);
 		return rect;
 	}
 
@@ -81,7 +81,7 @@ public partial class Multiplayer
 		item.iconBackgroundNormalMapper.normalColor = theme.normal;
 		item.iconHighlightedMapper.normalColor = theme.normal;
 		item.multiIconHighlightedMapper.gameObject.SetActive(false);
-		// la photo ne doit pas etre teintee par le theme
+		// the picture must not be tinted by the theme
 		foreach (var mapper in item.icon.GetComponents<UIImageColorMapper>()) DestroyImmediate(mapper);
 		UIColorMapperController colors = copy.GetComponent<UIColorMapperController>();
 		colors.GatherMappers();
@@ -106,7 +106,7 @@ public partial class Multiplayer
 		return rect;
 	}
 
-	// Steam charge la photo en differe : on reessaie tant qu'elle n'est pas la
+	// Steam loads the picture lazily: retry until it is there
 	private void ShowAvatar(ulong id, RectTransform label)
 	{
 		Visor.ProcessorLibraryItem item = label.GetComponent<Visor.ProcessorLibraryItem>();
@@ -117,7 +117,7 @@ public partial class Multiplayer
 			if (image <= 0 || !SteamUtils.GetImageSize(image, out uint width, out uint height)) return;
 			byte[] pixels = new byte[width * height * 4];
 			if (!SteamUtils.GetImageRGBA(image, pixels, pixels.Length)) return;
-			// Steam donne les lignes de haut en bas, Unity les attend de bas en haut
+			// Steam gives rows top to bottom, Unity expects them bottom to top
 			byte[] flipped = new byte[pixels.Length];
 			int row = (int)width * 4;
 			for (int y = 0; y < height; y++) System.Buffer.BlockCopy(pixels, y * row, flipped, ((int)height - 1 - y) * row, row);

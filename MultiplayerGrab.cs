@@ -4,11 +4,11 @@ using UnityEngine;
 
 namespace Community;
 
-// Etape 5 : un invite qui tient un appareil solide envoie sa position a l'hote
+// Step 5: a guest holding a solid device sends its position to the host
 public partial class Multiplayer
 {
 	private const byte MsgGrab = 6;
-	private const int GrabSize = 59; // entete, guid, position, rotation, vitesses
+	private const int GrabSize = 59; // header, guid, position, rotation, velocities
 
 	private bool _grabHooked;
 	private int _grabbed = -1;
@@ -26,13 +26,13 @@ public partial class Multiplayer
 		{
 			_grabbed = -1;
 			_released = guid;
-			// le lancer n'agit qu'au pas de physique suivant
+			// the throw only takes effect on the next physics step
 			_releaseAt = Time.unscaledTime + 0.1f;
 			_ignoreUntil = Time.unscaledTime + 0.6f;
 		};
 	}
 
-	// vrai tant que l'invite a la main sur cet appareil : les positions de l'hote sont ignorees
+	// true while the guest is controlling this device: host positions are ignored
 	private bool HeldLocally(int guid)
 	{
 		return guid == _grabbed || (guid == _released && Time.unscaledTime < _ignoreUntil);
@@ -77,7 +77,7 @@ public partial class Multiplayer
 			SetTarget(device.guid, new Vector3(f[0], f[1], f[2]), new Quaternion(f[3], f[4], f[5], f[6]), new Vector3(f[7], f[8], f[9]));
 			return;
 		}
-		// lache : position et vitesse exactes, pour que le lancer soit fidele
+		// released: exact position and velocity, so the throw is faithful
 		_targets.Remove(device.guid);
 		body.TeleportRoot(new Vector3(f[0], f[1], f[2]), new Quaternion(f[3], f[4], f[5], f[6]));
 		body.velocity = new Vector3(f[7], f[8], f[9]);

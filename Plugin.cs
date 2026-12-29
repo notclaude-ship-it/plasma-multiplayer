@@ -15,7 +15,7 @@ public class Plugin : BaseUnityPlugin
 
 internal static class Patches
 {
-	// monde recu de l hote, charge par le prochain CreateWorld
+	// world received from the host, loaded by the next CreateWorld
 	public static string receivedWorldToLoad;
 
 	[HarmonyPostfix, HarmonyPatch(typeof(SteamController), "Init")]
@@ -52,7 +52,7 @@ internal static class Patches
 	[HarmonyPrefix, HarmonyPatch(typeof(Visor.PauseMenu), "Show")]
 	private static void DebugButton(Visor.PauseMenu __instance) => Visor.DebugPanel.Attach(__instance);
 
-	// le fond garde ses proportions et remplit l'ecran (le surplus est rogne)
+	// the background keeps its aspect ratio and fills the screen (the excess is cropped)
 	[HarmonyPostfix, HarmonyPatch(typeof(LoadingScreen), "Awake")]
 	private static void CoverBackground(LoadingScreen __instance)
 	{
@@ -76,7 +76,7 @@ internal static class Patches
 
 internal static class WorldExtensions
 {
-	// ne plus viser ni surligner un appareil qui va etre remplace
+	// stop targeting and outlining a device that is about to be replaced
 	public static void ForgetTarget(this WorldController world, Device device)
 	{
 		Traverse t = Traverse.Create(world);
@@ -92,7 +92,7 @@ internal static class WorldExtensions
 		previous.SetValue(new WorldController.TargetInfo());
 	}
 
-	// chaque joueur invite numerote ses appareils dans son propre bloc
+	// each guest player numbers its devices in its own block
 	public static void ReserveDeviceIds(this WorldController world, int slot)
 	{
 		Traverse t = Traverse.Create(world);
