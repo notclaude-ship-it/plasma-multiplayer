@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Get game libraries (private repository)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/plasma-libs
+          token: ${{ secrets.LIBS_TOKEN }}
+          path: ${{ github.run_id }}-libs
+
+      - name: Move libraries outside the source tree
+        run: mv "${{ github.run_id }}-libs" "$RUNNER_TEMP/libs"
+
+      - name: Get BepInEx
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bepinex.zip" https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip
+          unzip -q "$RUNNER_TEMP/bepinex.zip" -d "$RUNNER_TEMP/bepinex"
+
+      - name: Bump version and build
+        run: bash .github/release-build.sh "${{ inputs.bump }}" "$RUNNER_TEMP/libs/Managed" "$RUNNER_TEMP/bepinex/BepInEx/core"
+
+      - name: Commit, tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(cat out/VERSION)
+          mkdir -p pkg/BepInEx/plugins
+          cp out/PlasmaMultiplayer.dll pkg/BepInEx/plugins/
+          (cd pkg && zip -qr "../PlasmaMultiplayer-$v.zip" BepInEx)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Release $v" Plugin.cs
+          git tag "v$v"
+          git push --atomic origin HEAD:main "v$v"
+          gh release create "v$v" "PlasmaMultiplayer-$v.zip" out/PlasmaMultiplayer.dll --title "v$v" --generate-notes
