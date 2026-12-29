@@ -85,6 +85,14 @@ public partial class Multiplayer
 				}
 				_changes.Enqueue(data);
 			}
+			else if (data[1] == MsgPaint && data.Length == PaintSize && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
+			{
+				if (owner == SteamUser.GetSteamID().m_SteamID)
+				{
+					foreach (ulong id in _members) if (id != sender) SendReliable(id, data);
+				}
+				_paintChanges.Enqueue(data);
+			}
 			else if (data[1] == MsgPose && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
 			{
 				ApplyPoses(data);

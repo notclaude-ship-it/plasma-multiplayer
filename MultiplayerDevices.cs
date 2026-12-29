@@ -30,6 +30,7 @@ public partial class Multiplayer
 	private void ResetDeviceSync()
 	{
 		_known = null;
+		ResetPaintSync();
 		_unstable.Clear();
 		_adopt.Clear();
 		_wantSolid.Clear();
@@ -59,10 +60,13 @@ public partial class Multiplayer
 			foreach (ComponentHandler component in device.allComponents)
 			{
 				string part = "c" + Round(component.scale, 100f);
+				// physics and sound settings, edited in wireframe
+				if (wireframe) part += (int)component.massCategory + "," + component.massMultiplier + "," + component.bounciness + "," + component.dynamicFriction + "," + component.staticFriction + "," + component.audioVolume + ";";
 				if (wireframe) part += Round(inverse * (component.livePosition - root.livePosition), 50f) + Round((inverse * component.liveRotation).eulerAngles, 1f);
 				parts.Add(part);
 			}
 		}
+		if (!device.isSolid) parts.Add("n" + device.displayName + "," + device.shouldShowTreeLines + "," + device.continuousCollision + "," + device.linearDrag + "," + device.angularDrag);
 		parts.Sort();
 		parts.Add((device.userLocked ? "L" : "") + (device.kinematicBase ? "K" : ""));
 		return (int)device.state + "|" + string.Join(";", parts);
@@ -132,6 +136,7 @@ public partial class Multiplayer
 			ApplyChanges();
 			ScanDevices();
 			SendPoses();
+			SyncPaint();
 			return;
 		}
 		if (_expectedWorld == null || Controllers.worldController.worldMetaData.filename != _expectedWorld) return;
@@ -142,6 +147,7 @@ public partial class Multiplayer
 		{
 			ApplyChanges();
 			ScanDevices();
+			SyncPaint();
 		}
 	}
 
