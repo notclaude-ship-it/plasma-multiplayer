@@ -11,7 +11,7 @@ public partial class Multiplayer : MonoBehaviour
 {
 	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
-	private const byte Version = 13;
+	private const byte Version = 14;
 	private const string LobbyKey = "plasma_mp";
 	private const float SendInterval = 0.05f;
 

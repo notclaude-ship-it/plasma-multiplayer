@@ -13,6 +13,7 @@ public class Plugin : BaseUnityPlugin
 	private void Awake()
 	{
 		Harmony.CreateAndPatchAll(typeof(Patches));
+		Harmony.CreateAndPatchAll(typeof(Multiplayer.InteractPatches));
 		Harmony.CreateAndPatchAll(typeof(VoiceSettings));
 		Harmony.CreateAndPatchAll(typeof(Visor.DebugPanel));
 	}

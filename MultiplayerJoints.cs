@@ -87,7 +87,11 @@ public partial class Multiplayer
 	private void SimulateRemotePhysics()
 	{
 		if (!_lobby.IsValid()) return;
-		if (SteamMatchmaking.GetLobbyOwner(_lobby) == SteamUser.GetSteamID()) PushForGuests();
+		if (SteamMatchmaking.GetLobbyOwner(_lobby) == SteamUser.GetSteamID())
+		{
+			ExpireUses();
+			PushForGuests();
+		}
 		else FollowJoints();
 	}
 

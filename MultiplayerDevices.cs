@@ -35,6 +35,9 @@ public partial class Multiplayer
 		_adopt.Clear();
 		_wantSolid.Clear();
 		_targets.Clear();
+		_uses.Clear();
+		_using = null;
+		_focused = null;
 		_settling = null;
 		_changes.Clear();
 		_expectedWorld = null;
@@ -142,6 +145,7 @@ public partial class Multiplayer
 		if (_expectedWorld == null || Controllers.worldController.worldMetaData.filename != _expectedWorld) return;
 		HookGrab();
 		SendGrab();
+		SendHeld();
 		if (_known == null) TakeBaseline();
 		else
 		{
