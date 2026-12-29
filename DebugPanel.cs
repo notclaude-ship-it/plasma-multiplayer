@@ -10,32 +10,40 @@ public static class DebugPanel
 {
 	public static void Attach(PauseMenu menu)
 	{
-		Button source = menu.homebaseButton;
-		Transform parent = source.transform.parent;
+		// one of the small buttons at the bottom, next to Settings
+		Transform parent = menu.transform;
 		if (parent.Find("DebugButton") != null) return;
+		Transform settings = parent.Find("Settings Button");
+		if (settings == null) return;
 
-		Button copy = UnityEngine.Object.Instantiate(source, parent);
+		Button copy = UnityEngine.Object.Instantiate(settings.GetComponent<Button>(), parent);
 		copy.name = "DebugButton";
 		copy.interactable = true;
 		copy.onClick = new Button.ButtonClickedEvent();
 		copy.onClick.AddListener(() => Open(menu));
-
-		foreach (TMP_Text label in copy.GetComponentsInChildren<TMP_Text>(true))
-			label.text = "DEBUG";
-
-		Canvas.ForceUpdateCanvases();
-		RectTransform origin = (RectTransform)source.transform;
-		float step = origin.rect.height + 10f;
-		foreach (Button other in menu.GetComponentsInChildren<Button>(true))
+		// no "Settings" hint on hover
+		foreach (MonoBehaviour behaviour in copy.GetComponents<MonoBehaviour>())
 		{
-			RectTransform r = (RectTransform)other.transform;
-			Debug.Log("[DebugPanel] " + other.name + " parent=" + r.parent.name + " pos=" + r.anchoredPosition + " size=" + r.rect.size);
-			if (other != copy && r.parent == parent && r.localPosition.y < origin.localPosition.y - 1f)
+			foreach (var field in behaviour.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
 			{
-				r.anchoredPosition += new Vector2(0f, -step);
+				if (field.FieldType.Name == "IDs") field.SetValue(behaviour, Enum.Parse(field.FieldType, "None"));
 			}
 		}
-		((RectTransform)copy.transform).anchoredPosition = origin.anchoredPosition + new Vector2(0f, -step);
+		Transform icon = copy.transform.Find("Icon");
+		if (icon != null) icon.gameObject.SetActive(false);
+
+		TMP_Text source = menu.homebaseButton.GetComponentInChildren<TMP_Text>(true);
+		TMP_Text label = UnityEngine.Object.Instantiate(source, copy.transform);
+		label.text = "DEBUG";
+		label.alignment = TextAlignmentOptions.Center;
+		label.enableAutoSizing = true;
+		label.fontSizeMin = 18f;
+		label.fontSizeMax = 36f;
+		RectTransform area = label.rectTransform;
+		area.anchorMin = Vector2.zero;
+		area.anchorMax = Vector2.one;
+		area.offsetMin = new Vector2(8f, 0f);
+		area.offsetMax = new Vector2(-8f, 0f);
 	}
 
 	private static void Open(PauseMenu menu)

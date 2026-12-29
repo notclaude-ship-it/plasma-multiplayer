@@ -11,7 +11,7 @@ public partial class Multiplayer : MonoBehaviour
 {
 	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
-	private const byte Version = 10;
+	private const byte Version = 11;
 	private const string LobbyKey = "plasma_mp";
 	private const float SendInterval = 0.05f;
 
@@ -39,9 +39,14 @@ public partial class Multiplayer : MonoBehaviour
 	private void Awake()
 	{
 		Application.runInBackground = true;
+		InitLobbyBrowser();
 		_created = CallResult<LobbyCreated_t>.Create(OnCreated);
 		_entered = CallResult<LobbyEnter_t>.Create(OnEntered);
-		_joinRequested = Callback<GameLobbyJoinRequested_t>.Create(r => Join(r.m_steamIDLobby));
+		_joinRequested = Callback<GameLobbyJoinRequested_t>.Create(r =>
+		{
+			_password = _joinPassword;
+			Join(r.m_steamIDLobby);
+		});
 		_sessionRequest = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequest);
 	}
 
@@ -58,12 +63,8 @@ public partial class Multiplayer : MonoBehaviour
 		}
 	}
 
-	private void Host()
-	{
-		if (_lobby.IsValid()) return;
-		_status = "Creating lobby...";
-		_created.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 4));
-	}
+	// F9 and -mphost: friends only, 4 players, no password
+	private void Host() => Create(new Options());
 
 	private void Join(CSteamID lobby)
 	{
@@ -79,7 +80,11 @@ public partial class Multiplayer : MonoBehaviour
 		foreach (ulong id in new List<ulong>(_remotes.Keys)) Remove(id);
 		_members.Clear();
 		_status = "";
+		_proof = "";
+		_chat.Clear();
+		CloseChat();
 		ResetWorldSync();
+		StopVoice();
 	}
 
 	private void OnCreated(LobbyCreated_t result, bool failed)
@@ -91,6 +96,7 @@ public partial class Multiplayer : MonoBehaviour
 		}
 		_lobby = new CSteamID(result.m_ulSteamIDLobby);
 		SteamMatchmaking.SetLobbyData(_lobby, LobbyKey, Version.ToString());
+		PublishOptions();
 		Debug.Log("[MP] lobby created " + _lobby.m_SteamID);
 	}
 
@@ -108,7 +114,23 @@ public partial class Multiplayer : MonoBehaviour
 			_status = "Incompatible mod version";
 			return;
 		}
+		bool guest = SteamMatchmaking.GetLobbyOwner(lobby) != SteamUser.GetSteamID();
+		bool locked = SteamMatchmaking.GetLobbyData(lobby, "salt").Length > 0;
+		if (guest && locked && _password.Length == 0)
+		{
+			SteamMatchmaking.LeaveLobby(lobby);
+			_status = "This lobby needs a password: type it, then join";
+			OpenWindow(null);
+			return;
+		}
 		_lobby = lobby;
+		_status = "";
+		if (guest) CloseWindow();
+		if (guest && locked)
+		{
+			_proof = Proof(lobby, SteamUser.GetSteamID().m_SteamID);
+			SteamMatchmaking.SetLobbyMemberData(lobby, "proof", _proof);
+		}
 		_wantWorld = SteamMatchmaking.GetLobbyOwner(lobby) != SteamUser.GetSteamID();
 		_nextRequest = 0f;
 		_loadingSince = Time.unscaledTime;
@@ -133,7 +155,7 @@ public partial class Multiplayer : MonoBehaviour
 		for (int i = 0; i < count; i++)
 		{
 			ulong id = SteamMatchmaking.GetLobbyMemberByIndex(_lobby, i).m_SteamID;
-			if (id != me) _members.Add(id);
+			if (id != me && Authorized(id)) _members.Add(id);
 		}
 	}
 
@@ -173,11 +195,15 @@ public partial class Multiplayer : MonoBehaviour
 	private void Update()
 	{
 		AutoHost();
+		UpdateUI();
+		if (!_lobby.IsValid()) return;
+		CheckRejected();
 		if (!_lobby.IsValid()) return;
 		RefreshMembers();
 		Receive();
 		SyncWorld();
 		SyncDevices();
+		UpdateVoice();
 		RigidbodyCharacter local = LocalCharacter();
 		if (local != null && Time.unscaledTime >= _nextSend)
 		{
@@ -293,6 +319,7 @@ public partial class Multiplayer : MonoBehaviour
 
 	private void OnGUI()
 	{
+		DrawUI();
 		Event e = Event.current;
 		if (e.type == EventType.KeyDown)
 		{
@@ -301,7 +328,7 @@ public partial class Multiplayer : MonoBehaviour
 			else if (e.keyCode == KeyCode.F11) Leave();
 		}
 		string text = _lobby.IsValid()
-			? "MP: " + (_members.Count + 1) + " player(s) | F10 invite | F11 leave " + _worldStatus
+			? "MP: " + (_members.Count + 1) + " player(s) | F10 invite | F11 leave | Enter chat " + (VoiceConfig.Enabled.Value && VoiceConfig.PushToTalk.Value ? "| hold " + VoiceConfig.TalkKey.Value + " to talk " : "") + _worldStatus
 			: "MP: F9 host " + _status;
 		GUI.Label(new Rect(10, Screen.height - 25, 500, 20), text);
 	}

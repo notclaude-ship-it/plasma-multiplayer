@@ -7,10 +7,14 @@ using UnityEngine.UI;
 
 namespace Community;
 
-[BepInPlugin("community.plasma.multiplayer", "Plasma Multiplayer", "0.10.0")]
+[BepInPlugin("community.plasma.multiplayer", "Plasma Multiplayer", "0.11.0")]
 public class Plugin : BaseUnityPlugin
 {
-	private void Awake() => Harmony.CreateAndPatchAll(typeof(Patches));
+	private void Awake()
+	{
+		Harmony.CreateAndPatchAll(typeof(Patches));
+		Harmony.CreateAndPatchAll(typeof(VoiceSettings));
+	}
 }
 
 internal static class Patches
@@ -50,7 +54,12 @@ internal static class Patches
 	}
 
 	[HarmonyPrefix, HarmonyPatch(typeof(Visor.PauseMenu), "Show")]
-	private static void DebugButton(Visor.PauseMenu __instance) => Visor.DebugPanel.Attach(__instance);
+	private static void MenuButtons(Visor.PauseMenu __instance)
+	{
+		Visor.DebugPanel.Attach(__instance);
+		Multiplayer.AddMenuButton(__instance);
+		Multiplayer.LayoutMenu(__instance);
+	}
 
 	// the background keeps its aspect ratio and fills the screen (the excess is cropped)
 	[HarmonyPostfix, HarmonyPatch(typeof(LoadingScreen), "Awake")]
