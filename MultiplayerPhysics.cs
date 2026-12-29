@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Steamworks;
+using UnityEngine;
+
+namespace Community;
+
+// Etape 4 : l'hote envoie la position et l'etat (solide ou fil de fer) de ses appareils
+public partial class Multiplayer
+{
+	private const byte MsgPose = 5;
+	private const int PoseSize = 33; // guid, etat, position, rotation
+	private const int PosesPerPacket = 32;
+
+	private float _nextPose;
+
+	private void SendPoses()
+	{
+		if (_members.Count == 0 || Time.unscaledTime < _nextPose) return;
+		_nextPose = Time.unscaledTime + 0.1f;
+		MemoryStreamPoses packet = new MemoryStreamPoses();
+		foreach (Device device in Controllers.worldController.devices)
+		{
+			if (device == null || device.guid < 0 || device.isLoading || device.rootComponent == null) continue;
+			Vector3 p = device.rootComponent.livePosition;
+			Quaternion r = device.rootComponent.liveRotation;
+			packet.data.AddRange(BitConverter.GetBytes(device.guid));
+			packet.data.Add((byte)device.state);
+			foreach (float f in new float[] { p.x, p.y, p.z, r.x, r.y, r.z, r.w }) packet.data.AddRange(BitConverter.GetBytes(f));
+			if (++packet.count == PosesPerPacket)
+			{
+				SendUnreliable(packet.data.ToArray());
+				packet = new MemoryStreamPoses();
+			}
+		}
+		if (packet.count > 0) SendUnreliable(packet.data.ToArray());
+	}
+
+	private class MemoryStreamPoses
+	{
+		public readonly List<byte> data = new List<byte> { Version, MsgPose };
+		public int count;
+	}
+
+	private void SendUnreliable(byte[] data)
+	{
+		GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
+		foreach (ulong id in _members)
+		{
+			SteamNetworkingIdentity target = default(SteamNetworkingIdentity);
+			target.SetSteamID64(id);
+			SteamNetworkingMessages.SendMessageToUser(ref target, handle.AddrOfPinnedObject(), (uint)data.Length, 0, WorldChannel);
+		}
+		handle.Free();
+	}
+
+	private void ApplyPoses(byte[] data)
+	{
+		if (LocalCharacter() == null || _expectedWorld == null || _changes.Count > 0) return;
+		if (Controllers.worldController.worldMetaData.filename != _expectedWorld) return;
+		float[] v = new float[7];
+		for (int at = 2; at + PoseSize <= data.Length; at += PoseSize)
+		{
+			int guid = BitConverter.ToInt32(data, at);
+			Device.State state = (Device.State)data[at + 4];
+			Buffer.BlockCopy(data, at + 5, v, 0, 28);
+			if (Array.Exists(v, f => float.IsNaN(f) || float.IsInfinity(f))) continue;
+			Device device = FindDevice(guid);
+			if (device == null || device.isLoading || device.rootComponent == null) continue;
+			// l'etat et le fil de fer passent par MsgDevice
+			if (device.state != state) continue;
+			if (!device.isSolid || HeldLocally(guid)) continue;
+			Vector3 position = new Vector3(v[0], v[1], v[2]);
+			Quaternion rotation = new Quaternion(v[3], v[4], v[5], v[6]);
+			SetTarget(guid, position, rotation);
+		}
+	}
+}

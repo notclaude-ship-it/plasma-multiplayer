@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>PlasmaMultiplayer</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoStdLib>true</NoStdLib>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <Original Condition="'$(Original)'==''">/mnt/f/steamdepotdownloadergui/games/6998196673847952697/Plasma_Data/Managed</Original>
+    <Core Condition="'$(Core)'==''">/mnt/f/SteamLibrary/steamapps/common/Plasma/BepInEx/core</Core>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Original)/*.dll" Private="false" />
+    <Reference Include="$(Core)/BepInEx.dll;$(Core)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>
