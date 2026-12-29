@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/plasma-libs
-          token: ${{ secrets.LIBS_TOKEN }}
+          ssh-key: ${{ secrets.LIBS_KEY }}
           path: ${{ github.run_id }}-libs
 
       - name: Move libraries outside the source tree
