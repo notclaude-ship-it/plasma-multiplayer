@@ -36,10 +36,16 @@ public partial class Multiplayer
 				int at = _dofStarts[body.index];
 				if (at >= part.Value.Length) continue;
 				ArticulationDrive drive = body.xDrive;
-				// free spinning motors are driven by speed: leave them alone
-				if (drive.stiffness <= 0f) continue;
 				drive.target = body.jointType == ArticulationJointType.PrismaticJoint ? part.Value[at] : part.Value[at] * Mathf.Rad2Deg;
 				float speed = _heldSpeeds.TryGetValue((device.guid, part.Key), out float[] speeds) && at < speeds.Length ? speeds[at] : 0f;
+				// speed driven joints (extenders, motors) ignore the target: close the gap with the speed instead,
+				// or the guest's own driver keeps pushing toward its old command
+				if (drive.stiffness <= 0f)
+				{
+					float gap = part.Value[at] - body.jointPosition[0];
+					speed += Mathf.Clamp(gap * 10f, -10f, 10f);
+					if (Mathf.Abs(gap) > 0.002f) body.WakeUp();
+				}
 				drive.targetVelocity = body.jointType == ArticulationJointType.PrismaticJoint ? speed : speed * Mathf.Rad2Deg;
 				body.xDrive = drive;
 			}

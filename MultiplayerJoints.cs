@@ -117,8 +117,7 @@ public partial class Multiplayer
 			if (!_held.TryGetValue(key.Item1, out var parts)) _held[key.Item1] = parts = new Dictionary<int, float[]>();
 			parts[key.Item2] = joints;
 			_heldSpeeds[key] = speeds;
-			// the host stopped sending: the last position stays in _held
-			if (now - track.LastTime > 0.5f) _jointTracks.Remove(key);
+			// the track is kept when the host stops sending: a joint at rest must stay where the host left it
 			List<ArticulationBody> roots = Roots(device);
 			if (key.Item2 < 0 || key.Item2 >= roots.Count) continue;
 			ArticulationBody body = roots[key.Item2];
