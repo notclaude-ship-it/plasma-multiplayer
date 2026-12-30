@@ -21,6 +21,9 @@ public partial class Multiplayer
 	private readonly Queue<byte[]> _changes = new Queue<byte[]>();
 	private string _expectedWorld;
 	private bool _deviceBusy;
+	private float _busySince;
+	private int _sendRun;
+	private readonly Queue<int> _toSend = new Queue<int>();
 	private float _nextScan;
 	private readonly HashSet<int> _adopt = new HashSet<int>(); // received, not to be sent back
 	private string _settling;
@@ -35,7 +38,15 @@ public partial class Multiplayer
 		_adopt.Clear();
 		_wantSolid.Clear();
 		_targets.Clear();
-		_held.Clear();
+		ResetTracks();
+		_loadWaitSince = 0f;
+		_pushers.Clear();
+		_sentPoses.Clear();
+		_awake.Clear();
+		_outbox.Clear();
+		_inWorld.Clear();
+		_toSend.Clear();
+		_sendRun++;
 		_uses.Clear();
 		_using = null;
 		_focused = null;
@@ -120,11 +131,8 @@ public partial class Multiplayer
 
 	private static Device FindDevice(int guid)
 	{
-		foreach (Device device in Controllers.worldController.devices)
-		{
-			if (device != null && device.guid == guid) return device;
-		}
-		return null;
+		Device device = Controllers.worldController.GetDeviceWithGuid(guid);
+		return device == null ? null : device; // also covers a device Unity has destroyed
 	}
 
 	private void SyncDevices()
@@ -168,6 +176,7 @@ public partial class Multiplayer
 	{
 		if (Time.unscaledTime < _nextScan) return;
 		_nextScan = Time.unscaledTime + 1f;
+		Controllers.worldController.UseIdBlock(_idBlock);
 		foreach (Device device in Controllers.worldController.devices)
 		{
 			if (device != null && device.isLoading)
@@ -188,14 +197,21 @@ public partial class Multiplayer
 		}
 		else if (Time.unscaledTime >= _settledAt)
 		{
+			// what we built while waiting is not in the host's world: leave it out so that it gets sent
+			foreach (int guid in new List<int>(now.Keys)) if (_idBlock > 0 && guid / IdBlocks.Size == _idBlock) now.Remove(guid);
 			_known = now;
-			Controllers.worldController.ReserveDeviceIds((int)(SteamUser.GetSteamID().m_SteamID % 50));
 			Debug.Log("[MP] local sync active");
 		}
 	}
 
 	private void ScanDevices()
 	{
+		if (_deviceBusy && Time.unscaledTime - _busySince > 15f)
+		{
+			// the save of this device failed: carry on with the next ones, it goes out again when it changes
+			Debug.LogWarning("[MP] a device could not be saved, skipped");
+			StartCoroutine(SendDevices());
+		}
 		if (_known == null || _deviceBusy || Time.unscaledTime < _nextScan) return;
 		_nextScan = Time.unscaledTime + 1f;
 		RestoreSolid();
@@ -226,9 +242,25 @@ public partial class Multiplayer
 			_known[pair.Key] = pair.Value;
 			if (_adopt.Remove(pair.Key)) continue;
 			LogDifference(pair.Key, before, pair.Value);
-			StartCoroutine(SendDevice(pair.Key));
-			return;
+			_toSend.Enqueue(pair.Key);
 		}
+		if (_toSend.Count > 0) StartCoroutine(SendDevices());
+	}
+
+	private IEnumerator SendDevices()
+	{
+		int run = ++_sendRun;
+		_deviceBusy = true;
+		_busySince = Time.unscaledTime;
+		while (run == _sendRun && _toSend.Count > 0)
+		{
+			_busySince = Time.unscaledTime;
+			int guid = _toSend.Dequeue();
+			// replaced by someone else's version in the meantime
+			if (_adopt.Contains(guid)) continue;
+			yield return SendDevice(guid);
+		}
+		if (run == _sendRun) _deviceBusy = false;
 	}
 
 	// why a device is about to be sent again (each send rebuilds it on the other side)
@@ -260,17 +292,15 @@ public partial class Multiplayer
 	{
 		Device device = FindDevice(guid);
 		if (device == null || device.rootComponent == null) yield break;
-		_deviceBusy = true;
 		int load = worldLoads;
 		SerializedDevice serialized = new SerializedDevice();
 		yield return GlobalControllers.storageHelperController.SaveDeviceForUndoCoroutine(device, serialized, 0f, 0f);
-		_deviceBusy = false;
 		if (load != worldLoads || device == null || device.rootComponent == null) yield break;
 		MemoryStream packed = new MemoryStream();
 		byte[] body = SerializationUtility.SerializeValue(serialized, DataFormat.Binary);
 		using (GZipStream zip = new GZipStream(packed, CompressionMode.Compress)) zip.Write(body, 0, body.Length);
 		byte[] bytes = packed.ToArray();
-		if (bytes.Length > ChunkSize)
+		if (DeviceHeader + bytes.Length > Parts.MaxTotal)
 		{
 			Debug.LogWarning("[MP] device too large to send: " + bytes.Length);
 			yield break;
@@ -337,9 +367,9 @@ public partial class Multiplayer
 		if (data[1] != MsgDevice) return;
 		try
 		{
-			MemoryStream body = new MemoryStream();
-			using (GZipStream zip = new GZipStream(new MemoryStream(data, DeviceHeader, data.Length - DeviceHeader), CompressionMode.Decompress)) zip.CopyTo(body);
-			SerializedDevice serialized = SerializationUtility.DeserializeValue<SerializedDevice>(body.ToArray(), DataFormat.Binary);
+			byte[] body;
+			using (GZipStream zip = new GZipStream(new MemoryStream(data, DeviceHeader, data.Length - DeviceHeader), CompressionMode.Decompress)) body = Changes.ReadAll(zip, MaxWorldSize * 4);
+			SerializedDevice serialized = SerializationUtility.DeserializeValue<SerializedDevice>(body, DataFormat.Binary);
 			float[] v = new float[7];
 			Buffer.BlockCopy(data, 6, v, 0, 28);
 			Controllers.worldController.BuildDeviceFromUndoStack(serialized, new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]));

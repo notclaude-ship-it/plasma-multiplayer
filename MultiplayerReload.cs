@@ -67,6 +67,7 @@ public partial class Multiplayer
 	private void UpdateLoading()
 	{
 		bool loaded = _expectedWorld != null && LocalCharacter() != null && Controllers.worldController.worldMetaData.filename == _expectedWorld;
+		if (loaded && !_wantWorld) _worldStatus = "";
 		bool busy = _lobby.IsValid() && !IsHost() && (_wantWorld || (_expectedWorld != null && !loaded));
 		// no news for 60 s: give control back to the player
 		if (!busy || Time.unscaledTime - _loadingSince > 60f)

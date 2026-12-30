@@ -19,9 +19,20 @@ public partial class Multiplayer
 	private const int Header = 10;
 	private const int ChunkSize = 128 * 1024;
 	private const int MaxWorldSize = 64 * 1024 * 1024;
+	private const int MaxMessage = Header + ChunkSize;
 	private const int ReliableFlag = 8;
+	private const byte MsgIds = 13; // block of device numbers given to the guest
+	private const byte MsgPart = 14; // piece of a message too large for one packet
 
+	private readonly Outbox _outbox = new Outbox((id, data) => TrySend(id, data) != EResult.k_EResultLimitExceeded);
+	private readonly Parts _parts = new Parts();
+	private readonly IdBlocks _blocks = new IdBlocks();
+	private int _idBlock;
 	private readonly HashSet<ulong> _sending = new HashSet<ulong>();
+	private readonly List<ulong> _worldQueue = new List<ulong>();
+	private bool _packing;
+	// host side: guests that asked for the current world; what the others send is about the previous one
+	private readonly HashSet<ulong> _inWorld = new HashSet<ulong>();
 	private bool _wantWorld;
 	private float _nextRequest;
 	private byte[] _incoming;
@@ -32,6 +43,10 @@ public partial class Multiplayer
 	{
 		StopAllCoroutines();
 		_sending.Clear();
+		_worldQueue.Clear();
+		_packing = false;
+		_parts.Clear();
+		_idBlock = 0;
 		_wantWorld = false;
 		_incoming = null;
 		_received = 0;
@@ -50,81 +65,136 @@ public partial class Multiplayer
 			_nextRequest = Time.unscaledTime + 10f;
 			_incoming = null;
 			_received = 0;
-			_changes.Clear();
-			_expectedWorld = null;
+			// changes already received are kept: the host may be sending the world since our first request
 			_worldStatus = "Requesting world...";
 			SendReliable(owner, new byte[] { Version, MsgRequest });
 		}
-		int count = SteamNetworkingMessages.ReceiveMessagesOnChannel(WorldChannel, _inbox, _inbox.Length);
-		for (int i = 0; i < count; i++)
+		// empty the channel, or messages pile up faster than they are read when many joints move
+		int count = _inbox.Length;
+		for (int pass = 0; pass < 32 && count == _inbox.Length; pass++)
 		{
-			SteamNetworkingMessage_t message = Marshal.PtrToStructure<SteamNetworkingMessage_t>(_inbox[i]);
-			ulong sender = message.m_identityPeer.GetSteamID64();
-			byte[] data = null;
-			if (message.m_cbSize >= 2 && message.m_cbSize <= Header + ChunkSize && _members.Contains(sender))
+			count = SteamNetworkingMessages.ReceiveMessagesOnChannel(WorldChannel, _inbox, _inbox.Length);
+			for (int i = 0; i < count; i++)
 			{
-				data = new byte[message.m_cbSize];
-				Marshal.Copy(message.m_pData, data, 0, data.Length);
-			}
-			SteamNetworkingMessage_t.Release(_inbox[i]);
-			if (data == null || data[0] != Version) continue;
-			if (data[1] == MsgRequest && owner == SteamUser.GetSteamID().m_SteamID)
-			{
-				if (LocalCharacter() != null && !WorldChanging && _sending.Add(sender)) StartCoroutine(SendWorld(sender));
-			}
-			else if (data[1] == MsgNewWorld && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
-			{
-				OnNewWorld();
-			}
-			else if ((data[1] == MsgDevice || data[1] == MsgRemove) && data.Length >= DeviceHeader && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
-			{
-				// the host relays to the other guests
-				if (owner == SteamUser.GetSteamID().m_SteamID)
+				SteamNetworkingMessage_t message = Marshal.PtrToStructure<SteamNetworkingMessage_t>(_inbox[i]);
+				ulong sender = message.m_identityPeer.GetSteamID64();
+				byte[] data = null;
+				if (message.m_cbSize >= 2 && message.m_cbSize <= MaxMessage && _members.Contains(sender))
 				{
-					foreach (ulong id in _members) if (id != sender) SendReliable(id, data);
+					data = new byte[message.m_cbSize];
+					Marshal.Copy(message.m_pData, data, 0, data.Length);
 				}
-				_changes.Enqueue(data);
-			}
-			else if (data[1] == MsgPaint && data.Length == PaintSize && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
-			{
-				if (owner == SteamUser.GetSteamID().m_SteamID)
+				SteamNetworkingMessage_t.Release(_inbox[i]);
+				if (data == null || data[0] != Version) continue;
+				// an error in one message must not lose the ones behind it
+				try
 				{
-					foreach (ulong id in _members) if (id != sender) SendReliable(id, data);
+					if (data[1] == MsgPart) data = _parts.Add(sender, data);
+					if (data != null && data.Length >= 2 && data[0] == Version) HandleMessage(sender, owner, data);
 				}
-				_paintChanges.Enqueue(data);
-			}
-			else if (data[1] == MsgInteract && data.Length == InteractSize && owner == SteamUser.GetSteamID().m_SteamID && _members.Contains(sender))
-			{
-				ApplyInteract(sender, data);
-			}
-			else if (data[1] == MsgJoints && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
-			{
-				ApplyJoints(data);
-			}
-			else if (data[1] == MsgPose && sender == owner && owner != SteamUser.GetSteamID().m_SteamID)
-			{
-				ApplyPoses(data);
-			}
-			else if (data[1] == MsgDock && data.Length == DockSize && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
-			{
-				ApplyDock(sender, data);
-			}
-			else if (data[1] == MsgMount && (data.Length == MountSize || data.Length == MountOrderSize) && (owner == SteamUser.GetSteamID().m_SteamID ? _members.Contains(sender) : sender == owner))
-			{
-				ApplyMount(sender, data);
-			}
-			else if (data[1] == MsgGrab && data.Length == GrabSize && owner == SteamUser.GetSteamID().m_SteamID && _members.Contains(sender))
-			{
-				ApplyGrab(data);
-			}
-			else if (data[1] == MsgChunk && sender == owner && _wantWorld && data.Length > Header)
-			{
-				ReceiveChunk(data);
+				catch (Exception e)
+				{
+					Debug.LogException(e);
+				}
 			}
 		}
 	}
 
-	private static EResult SendReliable(ulong id, byte[] data)
+	private void HandleMessage(ulong sender, ulong owner, byte[] data)
+	{
+		if (owner == SteamUser.GetSteamID().m_SteamID) HandleFromGuest(sender, data);
+		else if (sender == owner) HandleFromHost(sender, data);
+	}
+
+	private void HandleFromGuest(ulong sender, byte[] data)
+	{
+		if (data[1] == MsgRequest)
+		{
+			if (LocalCharacter() == null || WorldChanging) return;
+			_inWorld.Add(sender);
+			if (!_sending.Add(sender)) return;
+			_worldQueue.Add(sender);
+			if (!_packing) StartCoroutine(SendWorlds());
+			return;
+		}
+		if (!_inWorld.Contains(sender)) return;
+		switch (data[1])
+		{
+			case MsgDevice:
+			case MsgRemove:
+				if (data.Length < DeviceHeader) return;
+				Relay(sender, data);
+				Changes.Enqueue(_changes, data);
+				break;
+			case MsgPaint:
+				if (data.Length != PaintSize) return;
+				Relay(sender, data);
+				_paintChanges.Enqueue(data);
+				break;
+			case MsgInteract:
+				if (data.Length == InteractSize) ApplyInteract(sender, data);
+				break;
+			case MsgDock:
+				if (data.Length == DockSize) ApplyDock(sender, data);
+				break;
+			case MsgMount:
+				if (data.Length == MountSize) ApplyMount(sender, data);
+				break;
+			case MsgGrab:
+				if (data.Length == GrabSize) ApplyGrab(data);
+				break;
+		}
+	}
+
+	private void HandleFromHost(ulong sender, byte[] data)
+	{
+		switch (data[1])
+		{
+			case MsgNewWorld:
+				OnNewWorld();
+				break;
+			case MsgIds:
+				if (data.Length == 6) _idBlock = BitConverter.ToInt32(data, 2);
+				break;
+			case MsgChunk:
+				if (_wantWorld && data.Length > Header) ReceiveChunk(data);
+				break;
+			case MsgDevice:
+			case MsgRemove:
+				if (data.Length >= DeviceHeader) Changes.Enqueue(_changes, data);
+				break;
+			case MsgPaint:
+				if (data.Length == PaintSize) _paintChanges.Enqueue(data);
+				break;
+			case MsgJoints:
+				ApplyJoints(data);
+				break;
+			case MsgPose:
+				ApplyPoses(data);
+				break;
+			case MsgDock:
+				if (data.Length == DockSize) ApplyDock(sender, data);
+				break;
+			case MsgMount:
+				if (data.Length == MountOrderSize) ApplyMount(sender, data);
+				break;
+		}
+	}
+
+	// the host passes a guest's change on to the other guests
+	private void Relay(ulong sender, byte[] data)
+	{
+		foreach (ulong id in _members) if (id != sender) SendReliable(id, data);
+	}
+
+	private void SendReliable(ulong id, byte[] data)
+	{
+		if (data.Length <= MaxMessage) _outbox.Send(id, data);
+		else foreach (byte[] part in Parts.Split(Version, MsgPart, data, ChunkSize)) _outbox.Send(id, part);
+	}
+
+	// k_EResultLimitExceeded: Steam's buffer is full, try again; other failures: the connection is gone
+	private static EResult TrySend(ulong id, byte[] data)
 	{
 		SteamNetworkingIdentity target = default(SteamNetworkingIdentity);
 		target.SetSteamID64(id);
@@ -134,35 +204,72 @@ public partial class Multiplayer
 		return result;
 	}
 
-	private IEnumerator SendWorld(ulong id)
+	// one save at a time, shared by every guest waiting when it starts
+	private IEnumerator SendWorlds()
 	{
-		int load = worldLoads;
-		StorageHelperController storage = GlobalControllers.storageHelperController;
-		SerializedWorld world = new SerializedWorld();
-		if (_known == null) _known = Snapshot();
-		storage.SaveWorldToRamAsync(world);
-		float deadline = Time.unscaledTime + 60f;
-		while (!storage.worldSerialized && Time.unscaledTime < deadline) yield return null;
-		if (!storage.worldSerialized || load != worldLoads)
+		_packing = true;
+		while (_worldQueue.Count > 0)
 		{
-			Debug.LogWarning("[MP] world serialization took too long");
-			_sending.Remove(id);
-			yield break;
+			List<ulong> guests = new List<ulong>(_worldQueue);
+			_worldQueue.Clear();
+			int load = worldLoads;
+			SerializedWorld world = new SerializedWorld();
+			if (_known == null) _known = Snapshot();
+			GlobalControllers.storageHelperController.SaveWorldToRamAsync(world);
+			// filled at the very end of the save; the game's worldSerialized flag is shared with its own saves
+			float deadline = Time.unscaledTime + 60f;
+			while (world.devices == null && load == worldLoads && Time.unscaledTime < deadline) yield return null;
+			byte[] all = world.devices == null || load != worldLoads ? null : Pack(world);
+			if (all == null) Debug.LogWarning("[MP] world not sent: the save failed or the world changed");
+			foreach (ulong id in guests)
+			{
+				if (all == null) _sending.Remove(id);
+				else StartCoroutine(SendWorld(id, all, load));
+			}
 		}
-		byte[] meta = SerializationUtility.SerializeValue(Controllers.worldController.worldMetaData, DataFormat.Binary);
-		byte[] body = SerializationUtility.SerializeValue(world, DataFormat.Binary);
-		MemoryStream packed = new MemoryStream();
-		using (BinaryWriter writer = new BinaryWriter(new GZipStream(packed, CompressionMode.Compress)))
+		_packing = false;
+	}
+
+	private static byte[] Pack(SerializedWorld world)
+	{
+		try
 		{
-			writer.Write(meta.Length);
-			writer.Write(meta);
-			writer.Write(body.Length);
-			writer.Write(body);
+			byte[] meta = SerializationUtility.SerializeValue(Controllers.worldController.worldMetaData, DataFormat.Binary);
+			byte[] body = SerializationUtility.SerializeValue(world, DataFormat.Binary);
+			MemoryStream packed = new MemoryStream();
+			using (BinaryWriter writer = new BinaryWriter(new GZipStream(packed, CompressionMode.Compress)))
+			{
+				writer.Write(meta.Length);
+				writer.Write(meta);
+				writer.Write(body.Length);
+				writer.Write(body);
+			}
+			return packed.ToArray();
 		}
-		byte[] all = packed.ToArray();
+		catch (Exception e)
+		{
+			Debug.LogException(e);
+			return null;
+		}
+	}
+
+	private byte[] NewIdBlock()
+	{
+		List<int> used = new List<int> { Controllers.worldController.NextDeviceId() };
+		foreach (Device device in Controllers.worldController.devices) if (device != null) used.Add(device.guid);
+		byte[] data = new byte[6];
+		data[0] = Version;
+		data[1] = MsgIds;
+		BitConverter.GetBytes(_blocks.Next(used)).CopyTo(data, 2);
+		return data;
+	}
+
+	private IEnumerator SendWorld(ulong id, byte[] all, int load)
+	{
 		Debug.Log("[MP] sending world: " + all.Length + " bytes");
+		SendReliable(id, NewIdBlock());
 		int offset = 0;
-		deadline = Time.unscaledTime + 30f;
+		float deadline = Time.unscaledTime + 30f;
 		while (offset < all.Length && _members.Contains(id) && load == worldLoads && Time.unscaledTime < deadline)
 		{
 			int size = Math.Min(ChunkSize, all.Length - offset);
@@ -172,7 +279,8 @@ public partial class Multiplayer
 			Buffer.BlockCopy(BitConverter.GetBytes(all.Length), 0, data, 2, 4);
 			Buffer.BlockCopy(BitConverter.GetBytes(offset), 0, data, 6, 4);
 			Buffer.BlockCopy(all, offset, data, Header, size);
-			if (SendReliable(id, data) == EResult.k_EResultOK)
+			// waiting messages go first, the world takes what is left
+			if (_outbox.IsEmpty(id) && TrySend(id, data) == EResult.k_EResultOK)
 			{
 				offset += size;
 				deadline = Time.unscaledTime + 30f;

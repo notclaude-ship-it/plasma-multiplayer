@@ -18,6 +18,7 @@ public partial class Multiplayer
 	private readonly List<float> _joints = new List<float>();
 	private readonly Collider[] _touched = new Collider[64];
 	private readonly HashSet<ArticulationBody> _pushed = new HashSet<ArticulationBody>();
+	private readonly Dictionary<(int, int), float> _awake = new Dictionary<(int, int), float>(); // host side: last time each root moved
 
 	// same order on every PC: the devices are built from the same data
 	private static List<ArticulationBody> Roots(Device device)
@@ -46,7 +47,10 @@ public partial class Multiplayer
 				_joints.Clear();
 				body.GetJointPositions(_joints);
 				// the first root without joints is already covered by the device pose
-				if ((i == 0 && _joints.Count == 0) || body.IsSleeping()) continue;
+				if (i == 0 && _joints.Count == 0) continue;
+				// the channel is unreliable: repeat the final position for a second, or a lost packet leaves the guest off for good
+				if (!body.IsSleeping()) _awake[(device.guid, i)] = Time.unscaledTime;
+				else if (!_awake.TryGetValue((device.guid, i), out float awake) || Time.unscaledTime - awake > 1f) continue;
 				Vector3 p = body.transform.position;
 				Quaternion r = body.transform.rotation;
 				byte[] data = new byte[JointsHeader + _joints.Count * 4];
@@ -100,11 +104,15 @@ public partial class Multiplayer
 		{
 			Track track = _jointTracks[key];
 			Device device = FindDevice(key.Item1);
-			if (device == null || device.isLoading || !device.isSolid || HeldLocally(key.Item1))
+			if (device == null || device.isLoading || !device.isSolid)
 			{
 				_jointTracks.Remove(key);
+				_heldSpeeds.Remove(key);
+				_held.Remove(key.Item1);
 				continue;
 			}
+			// the track stays up to date for when we let go
+			if (HeldLocally(key.Item1)) continue;
 			track.Get(now, out float[] a, out float[] b, out float t, out float span);
 			float[] joints = new float[b.Length - 7];
 			float[] speeds = new float[joints.Length];

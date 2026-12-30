@@ -11,7 +11,7 @@ public partial class Multiplayer : MonoBehaviour
 {
 	private const int Channel = 10; // 0 to 3 are used by the game
 	private const int PacketSize = 22;
-	private const byte Version = 17;
+	private const byte Version = 18;
 	private const string LobbyKey = "plasma_mp";
 	private const float SendInterval = 0.05f;
 
@@ -81,6 +81,9 @@ public partial class Multiplayer : MonoBehaviour
 		DropGuestMounts();
 		_held.Clear();
 		_members.Clear();
+		_present.Clear();
+		_presentKnown = false;
+		_owner = 0;
 		_status = "";
 		_proof = "";
 		_chat.Clear();
@@ -159,6 +162,7 @@ public partial class Multiplayer : MonoBehaviour
 			ulong id = SteamMatchmaking.GetLobbyMemberByIndex(_lobby, i).m_SteamID;
 			if (id != me && Authorized(id)) _members.Add(id);
 		}
+		AnnouncePlayers();
 	}
 
 	private static RigidbodyCharacter LocalCharacter()
@@ -202,6 +206,8 @@ public partial class Multiplayer : MonoBehaviour
 		CheckRejected();
 		if (!_lobby.IsValid()) return;
 		RefreshMembers();
+		WatchOwner();
+		_outbox.Flush(_members);
 		Receive();
 		SyncWorld();
 		SyncDevices();

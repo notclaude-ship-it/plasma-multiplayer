@@ -107,12 +107,12 @@ internal static class WorldExtensions
 		previous.SetValue(new WorldController.TargetInfo());
 	}
 
+	public static int NextDeviceId(this WorldController world) => Traverse.Create(world).Field("_uniqueDeviceID").GetValue<int>();
+
 	// each guest player numbers its devices in its own block
-	public static void ReserveDeviceIds(this WorldController world, int slot)
+	public static void UseIdBlock(this WorldController world, int block)
 	{
-		Traverse t = Traverse.Create(world);
-		int highest = t.Field("_uniqueDeviceID").GetValue<int>();
-		foreach (int key in t.Field("_devices").GetValue<Dictionary<int, Device>>().Keys) highest = System.Math.Max(highest, key);
-		t.Field("_uniqueDeviceID").SetValue((highest / 1000000 + 1 + slot) * 1000000);
+		if (block <= 0 || world.NextDeviceId() / IdBlocks.Size == block) return;
+		Traverse.Create(world).Field("_uniqueDeviceID").SetValue(block * IdBlocks.Size);
 	}
 }

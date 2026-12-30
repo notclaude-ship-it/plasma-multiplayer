@@ -100,7 +100,7 @@ public partial class Multiplayer
 			Debug.Log("[MP] voice received, output rate " + output);
 		}
 		voice.gain = VoiceGain(id);
-		voice.Add(_pcm, (int)written, (float)rate / output);
+		voice.Add(_pcm, (int)written, (int)rate, output);
 	}
 
 	// a player whose position is unknown (loading) stays at normal volume
@@ -139,42 +139,18 @@ public partial class Multiplayer
 	}
 }
 
-// queue of samples read by the audio thread
+// samples read by the audio thread
 public class VoiceOutput : MonoBehaviour
 {
 	public float lastHeard;
 	public float gain = 1f;
-	private readonly Queue<float> _samples = new Queue<float>();
-	private float _step = 1f;
-	private float _position;
-	private float _current;
+	private readonly VoiceBuffer _buffer = new VoiceBuffer();
 
-	public void Add(byte[] pcm, int bytes, float step)
+	public void Add(byte[] pcm, int bytes, int rate, int output)
 	{
 		lastHeard = Time.unscaledTime;
-		lock (_samples)
-		{
-			_step = step;
-			for (int i = 0; i + 1 < bytes; i += 2) _samples.Enqueue((short)(pcm[i] | pcm[i + 1] << 8) / 32768f);
-			// drop the oldest audio rather than let the delay grow (about half a second)
-			while (_samples.Count > 24000) _samples.Dequeue();
-		}
+		_buffer.Add(pcm, bytes, rate, output);
 	}
 
-	private void OnAudioFilterRead(float[] data, int channels)
-	{
-		lock (_samples)
-		{
-			for (int i = 0; i < data.Length; i += channels)
-			{
-				_position += _step;
-				while (_position >= 1f)
-				{
-					_position -= 1f;
-					_current = _samples.Count > 0 ? _samples.Dequeue() : 0f;
-				}
-				for (int c = 0; c < channels; c++) data[i + c] = Mathf.Clamp(_current * gain, -1f, 1f);
-			}
-		}
-	}
+	private void OnAudioFilterRead(float[] data, int channels) => _buffer.Read(data, channels, gain);
 }

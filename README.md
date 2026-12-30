@@ -1,15 +1,17 @@
 # Plasma Multiplayer
 
-BepInEx 5 plugin adding multiplayer (Steam lobby, protocol 17) to the game Plasma.
+BepInEx 5 plugin adding multiplayer (Steam lobby, protocol 18) to the game Plasma.
 Also includes the DEBUG button and the loading screen background fix.
 
 ## Build
 
     dotnet build -c Release -p:Original=<original Plasma_Data/Managed> -p:Core=<BepInEx/core>
 
+Tests of the network logic (no game needed): `dotnet run --project tests`
+
 ## Install
 
-BepInEx 5 (x64) and the original `Assembly-CSharp.dll`, then copy `PlasmaMultiplayer.dll` into `BepInEx/plugins`.
+BepInEx 5 (x64) and the original `Assembly-CSharp.dll`, then copy `PlasmaMultiplayer.dll` into `BepInEx/plugins`. Every player needs the same protocol.
 
 ## In game
 

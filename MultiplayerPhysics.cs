@@ -13,7 +13,20 @@ public partial class Multiplayer
 	private const int PoseSize = 33; // guid, state, position, rotation
 	private const int PosesPerPacket = 32;
 
+	private const float PoseRefresh = 0.5f; // a device at rest is still sent this often
+	private const float PoseTimeout = 2f; // several refreshes can be lost
+
 	private float _nextPose;
+	private readonly Dictionary<int, (Device device, Vector3 position, Quaternion rotation, Device.State state, float time)> _sentPoses = new Dictionary<int, (Device, Vector3, Quaternion, Device.State, float)>();
+
+	// true if the guests need this pose now
+	private bool PoseIsNews(Device device, Vector3 position, Quaternion rotation)
+	{
+		if (_sentPoses.TryGetValue(device.guid, out var last) && last.device == device && last.state == device.state && Time.unscaledTime - last.time < PoseRefresh
+			&& (position - last.position).sqrMagnitude < 0.000001f && Quaternion.Angle(rotation, last.rotation) < 0.1f) return false;
+		_sentPoses[device.guid] = (device, position, rotation, device.state, Time.unscaledTime);
+		return true;
+	}
 
 	private void SendPoses()
 	{
@@ -25,6 +38,7 @@ public partial class Multiplayer
 			if (device == null || device.guid < 0 || device.isLoading || device.rootComponent == null) continue;
 			Vector3 p = device.rootComponent.livePosition;
 			Quaternion r = device.rootComponent.liveRotation;
+			if (!PoseIsNews(device, p, r)) continue;
 			packet.data.AddRange(BitConverter.GetBytes(device.guid));
 			packet.data.Add((byte)device.state);
 			foreach (float f in new float[] { p.x, p.y, p.z, r.x, r.y, r.z, r.w }) packet.data.AddRange(BitConverter.GetBytes(f));

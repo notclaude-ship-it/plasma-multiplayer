@@ -69,7 +69,7 @@ public partial class Multiplayer
 		Buffer.BlockCopy(data, 6, f, 0, 52);
 		if (Array.Exists(f, x => float.IsNaN(x) || float.IsInfinity(x))) return;
 		Device device = FindDevice(BitConverter.ToInt32(data, 2));
-		if (device == null || device.isLoading || !device.isSolid || device.kinematicBase || device.guid == _grabbed) return;
+		if (device == null || device.isLoading || !device.isSolid || device.kinematicBase || device.guid == _grabbed || device.rootComponent == null) return;
 		ArticulationBody body = device.rootComponent.baseSubComponent.articulationBody;
 		if (body == null) return;
 		if (data[58] == 0)

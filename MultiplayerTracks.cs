@@ -49,6 +49,16 @@ public partial class Multiplayer
 	private readonly Dictionary<int, Track> _poseTracks = new Dictionary<int, Track>();
 	private float _clockOffset; // host clock minus ours
 
+	// everything received about the movement of a world, or timed with the clock of a host
+	private void ResetTracks()
+	{
+		_poseTracks.Clear();
+		_jointTracks.Clear();
+		_held.Clear();
+		_heldSpeeds.Clear();
+		_clockOffset = 0f;
+	}
+
 	private void SyncClock(float hostTime)
 	{
 		float offset = hostTime - Time.unscaledTime;
@@ -66,7 +76,7 @@ public partial class Multiplayer
 		{
 			Track track = _poseTracks[guid];
 			Device device = FindDevice(guid);
-			if (now - track.LastTime > 0.5f || HeldLocally(guid) || device == null || device.isLoading || !device.isSolid || device.rootComponent == null)
+			if (now - track.LastTime > PoseTimeout || HeldLocally(guid) || device == null || device.isLoading || !device.isSolid || device.rootComponent == null)
 			{
 				_poseTracks.Remove(guid);
 				continue;

@@ -21,6 +21,10 @@ public partial class Multiplayer
 			return false;
 		}
 
+		// same for component spawners: the host runs the same command and sends what it spawned
+		[HarmonyPrefix, HarmonyPatch(typeof(ComponentSpawnerDriver), "RunCommand")]
+		private static bool Spawn() => Instance == null || !Instance.FollowsHost;
+
 		// tells where a device created on the guest comes from
 		[HarmonyPostfix, HarmonyPatch(typeof(WorldController), "InstantiateDevice")]
 		private static void Created(int guid)
