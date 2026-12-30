@@ -215,11 +215,12 @@ public partial class Multiplayer
 			int load = worldLoads;
 			SerializedWorld world = new SerializedWorld();
 			if (_known == null) _known = Snapshot();
-			GlobalControllers.storageHelperController.SaveWorldToRamAsync(world);
-			// filled at the very end of the save; the game's worldSerialized flag is shared with its own saves
+			StorageHelperController storage = GlobalControllers.storageHelperController;
+			storage.SaveWorldToRamAsync(world);
+			// both: the flag is shared with the game's own saves, and the devices are set a little before the rest
 			float deadline = Time.unscaledTime + 60f;
-			while (world.devices == null && load == worldLoads && Time.unscaledTime < deadline) yield return null;
-			byte[] all = world.devices == null || load != worldLoads ? null : Pack(world);
+			while ((world.devices == null || !storage.worldSerialized) && load == worldLoads && Time.unscaledTime < deadline) yield return null;
+			byte[] all = world.devices == null || !storage.worldSerialized || load != worldLoads ? null : Pack(world);
 			if (all == null) Debug.LogWarning("[MP] world not sent: the save failed or the world changed");
 			foreach (ulong id in guests)
 			{

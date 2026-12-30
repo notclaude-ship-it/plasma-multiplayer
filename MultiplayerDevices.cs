@@ -295,7 +295,8 @@ public partial class Multiplayer
 		int load = worldLoads;
 		SerializedDevice serialized = new SerializedDevice();
 		yield return GlobalControllers.storageHelperController.SaveDeviceForUndoCoroutine(device, serialized, 0f, 0f);
-		if (load != worldLoads || device == null || device.rootComponent == null) yield break;
+		// _known is cleared when the host changes world: this device belongs to the previous one
+		if (load != worldLoads || _known == null || device == null || device.rootComponent == null) yield break;
 		MemoryStream packed = new MemoryStream();
 		byte[] body = SerializationUtility.SerializeValue(serialized, DataFormat.Binary);
 		using (GZipStream zip = new GZipStream(packed, CompressionMode.Compress)) zip.Write(body, 0, body.Length);
