@@ -100,6 +100,7 @@ public partial class Multiplayer : MonoBehaviour
 			return;
 		}
 		_lobby = new CSteamID(result.m_ulSteamIDLobby);
+		_status = "";
 		SteamMatchmaking.SetLobbyData(_lobby, LobbyKey, Version.ToString());
 		PublishOptions();
 		Debug.Log("[MP] lobby created " + _lobby.m_SteamID);
